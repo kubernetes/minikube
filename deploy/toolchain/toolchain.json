@@ -1,0 +1,13 @@
+{
+  "version": "2025.02.16-1798684372-33",
+  "sources": [
+    "oci://quay.io/nirsof/build/toolchain"
+  ],
+  "digests": {
+    "index": "sha256:f678a11faafb24199a98249d1d09bd52c2972053001c192ae527da25f5223e30"
+  },
+  "hashes": {
+    "amd64": "234fe6293b8f524eb94eee84e91122998ba42d2a8a552b7954fe4730557c0d9e",
+    "arm64": "73f6a17d88a2311ffc94390d3d99994b897af0aaac613d530b71374a7191afaa"
+  }
+}
