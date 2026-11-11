@@ -17,7 +17,9 @@ limitations under the License.
 package cmd
 
 import (
+	"bytes"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -32,6 +34,7 @@ import (
 	"k8s.io/minikube/pkg/minikube/constants"
 	"k8s.io/minikube/pkg/minikube/cruntime"
 	"k8s.io/minikube/pkg/minikube/driver"
+	"k8s.io/minikube/pkg/minikube/out"
 	"k8s.io/minikube/pkg/minikube/proxy"
 	"k8s.io/minikube/pkg/minikube/run"
 )
@@ -467,6 +470,120 @@ func TestValidateRuntime(t *testing.T) {
 			t.Errorf("validateRuntime(\"invalid\") = %q, want %q", err, want)
 		}
 	})
+}
+
+func TestShouldWarnDockerDeprecation(t *testing.T) {
+	tests := []struct {
+		runtime  string
+		wantWarn bool
+	}{
+		{"containerd", false},
+		{"crio", false},
+		{"cri-o", false},
+		{"docker", true},
+		{"DOCKER", true},
+		{"", false},
+		{"custom", false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.runtime, func(t *testing.T) {
+			got := shouldWarnDockerDeprecation(tc.runtime)
+			if got != tc.wantWarn {
+				t.Errorf("shouldWarnDockerDeprecation(%q) = %v, want %v", tc.runtime, got, tc.wantWarn)
+			}
+		})
+	}
+}
+
+type testErrWriter struct {
+	bytes.Buffer
+}
+
+func (*testErrWriter) Fd() uintptr { return 0 }
+
+func TestValidateContainerRuntime(t *testing.T) {
+	origRuntime := viper.GetString(containerRuntime)
+	origNoK8s := viper.GetBool(noKubernetes)
+	t.Cleanup(func() {
+		viper.Set(containerRuntime, origRuntime)
+		viper.Set(noKubernetes, origNoK8s)
+		out.SetErrFile(os.Stderr)
+	})
+
+	const wantWarning = "The docker container runtime is deprecated"
+
+	tests := []struct {
+		name     string
+		runtime  string
+		noK8s    bool
+		old      *cfg.ClusterConfig
+		wantWarn bool
+	}{
+		{
+			name:     "new cluster default runtime",
+			wantWarn: false,
+		},
+		{
+			name:     "docker selected via flag or config",
+			runtime:  constants.Docker,
+			wantWarn: true,
+		},
+		{
+			name:     "docker selected with no-kubernetes",
+			runtime:  constants.Docker,
+			noK8s:    true,
+			wantWarn: true,
+		},
+		{
+			name:     "existing docker cluster fallback",
+			old:      &cfg.ClusterConfig{KubernetesConfig: cfg.KubernetesConfig{ContainerRuntime: constants.Docker}},
+			wantWarn: true,
+		},
+		{
+			name:     "existing docker cluster with no-kubernetes",
+			noK8s:    true,
+			old:      &cfg.ClusterConfig{KubernetesConfig: cfg.KubernetesConfig{ContainerRuntime: constants.Docker}},
+			wantWarn: true,
+		},
+		{
+			name:     "legacy empty runtime cluster falls back to docker",
+			old:      &cfg.ClusterConfig{KubernetesConfig: cfg.KubernetesConfig{ContainerRuntime: ""}},
+			wantWarn: true,
+		},
+		{
+			name:     "existing containerd cluster",
+			old:      &cfg.ClusterConfig{KubernetesConfig: cfg.KubernetesConfig{ContainerRuntime: constants.Containerd}},
+			wantWarn: false,
+		},
+		{
+			name:     "flag overrides existing docker cluster",
+			runtime:  constants.Containerd,
+			old:      &cfg.ClusterConfig{KubernetesConfig: cfg.KubernetesConfig{ContainerRuntime: constants.Docker}},
+			wantWarn: false,
+		},
+		{
+			name:     "crio selected",
+			runtime:  constants.CRIO,
+			wantWarn: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf testErrWriter
+			out.SetErrFile(&buf)
+			viper.Set(containerRuntime, tc.runtime)
+			viper.Set(noKubernetes, tc.noK8s)
+
+			validateContainerRuntime(tc.old)
+
+			gotWarn := strings.Contains(buf.String(), wantWarning)
+			if gotWarn != tc.wantWarn {
+				t.Errorf("validateContainerRuntime() warning emitted = %v, want %v (stderr: %q)", gotWarn, tc.wantWarn, buf.String())
+			}
+		})
+	}
 }
 
 func TestIsTwoDigitSemver(t *testing.T) {

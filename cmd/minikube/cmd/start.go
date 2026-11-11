@@ -1903,13 +1903,21 @@ func validateKubernetesVersion(old *config.ClusterConfig) {
 
 // validateContainerRuntime ensures that the container runtime is reasonable
 func validateContainerRuntime(old *config.ClusterConfig) {
-	if old == nil || old.KubernetesConfig.ContainerRuntime == "" {
-		return
+	if old != nil && old.KubernetesConfig.ContainerRuntime != "" {
+		if err := validateRuntime(old.KubernetesConfig.ContainerRuntime); err != nil {
+			klog.Errorf("Error parsing old runtime %q: %v", old.KubernetesConfig.ContainerRuntime, err)
+		}
 	}
 
-	if err := validateRuntime(old.KubernetesConfig.ContainerRuntime); err != nil {
-		klog.Errorf("Error parsing old runtime %q: %v", old.KubernetesConfig.ContainerRuntime, err)
+	crName := getContainerRuntime(old)
+	if shouldWarnDockerDeprecation(crName) {
+		out.WarningT("The docker container runtime is deprecated and will be removed in a future release. Recommend using the default runtime: containerd (--container-runtime=containerd)")
 	}
+}
+
+// shouldWarnDockerDeprecation returns true if minikube should warn about docker runtime deprecation
+func shouldWarnDockerDeprecation(crName string) bool {
+	return strings.EqualFold(crName, constants.Docker)
 }
 
 func isBaseImageApplicable(drv string) bool {

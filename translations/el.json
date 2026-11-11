@@ -687,6 +687,7 @@
 	"The control-plane node {{.name}} host is not running (will try others): state={{.state}}": "Ο κεντρικός υπολογιστής του κόμβου control-plane {{.name}} δεν εκτελείται (θα δοκιμαστούν άλλοι): κατάσταση={{.state}}",
 	"The control-plane node {{.name}} host is not running: state={{.state}}": "Ο κεντρικός υπολογιστής του κόμβου control-plane {{.name}} δεν εκτελείται: κατάσταση={{.state}}",
 	"The cri socket path to be used.": "Η διαδρομή υποδοχής cri προς χρήση.",
+	"The docker container runtime is deprecated and will be removed in a future release. Recommend using the default runtime: containerd (--container-runtime=containerd)": "",
 	"The docker-env command is incompatible with multi-node clusters. Use the 'registry' add-on: https://minikube.sigs.k8s.io/docs/handbook/registry/": "Η εντολή docker-env δεν είναι συμβατή με συμπλέγματα πολλαπλών κόμβων. Χρησιμοποιήστε το πρόσθετο 'registry': https://minikube.sigs.k8s.io/docs/handbook/registry/",
 	"The driver '{{.driver}}' is not supported on {{.os}}/{{.arch}}": "Ο οδηγός '{{.driver}}' δεν υποστηρίζεται σε {{.os}}/{{.arch}}",
 	"The existing \"{{.name}}\" cluster was created using the \"{{.old}}\" driver, which is incompatible with requested \"{{.new}}\" driver.": "Το υπάρχον σύμπλεγμα \"{{.name}}\" δημιουργήθηκε χρησιμοποιώντας τον οδηγό \"{{.old}}\", ο οποίος δεν είναι συμβατός με τον αιτούμενο οδηγό \"{{.new}}\".",
