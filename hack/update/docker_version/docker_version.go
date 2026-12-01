@@ -26,8 +26,6 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/mod/semver"
-
 	"k8s.io/minikube/hack/update"
 
 	"k8s.io/klog/v2"
@@ -37,7 +35,7 @@ const (
 	cxTimeout = 5 * time.Minute
 
 	// dockerTagPrefix is the prefix moby uses for Docker Engine release tags since v29 (ie, 'docker-v29.9.3').
-	dockerTagPrefix = "docker-"
+	dockerTagPrefix = "docker-v"
 )
 
 var schema = map[string]update.Item{
@@ -61,20 +59,15 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), cxTimeout)
 	defer cancel()
 
-	// List only 'docker-v*' tags: moby also has 'api/v*', 'client/v*' and legacy 'v*' tags and 'docker-v*' tags sort too late to be reached by update.GHReleases.
-	// Matching-refs returns every match in one unpaginated response, so its 300-tag search limit does not apply.
-	refs, _, err := update.GHClient().Git.ListMatchingRefs(ctx, "moby", "moby", "tags/"+dockerTagPrefix+"v")
+	release, _, err := update.GHClient().Repositories.GetLatestRelease(ctx, "moby", "moby")
 	if err != nil {
-		klog.Fatalf("Unable to list docker tags: %v", err)
-	}
-	tags := make([]string, 0, len(refs))
-	for _, ref := range refs {
-		tags = append(tags, strings.TrimPrefix(ref.GetRef(), "refs/tags/"))
+		klog.Fatalf("Unable to get docker latest release: %v", err)
 	}
 
-	version := latestStable(tags)
-	if version == "" {
-		klog.Fatalf("Unable to find docker stable version in %d %q tags", len(tags), dockerTagPrefix+"v")
+	// moby also publishes 'api/v*' and 'client/v*' releases so only accept a Docker Engine release.
+	version, ok := strings.CutPrefix(release.GetTagName(), dockerTagPrefix)
+	if !ok {
+		klog.Fatalf("Latest moby release %q is not a Docker Engine release", release.GetTagName())
 	}
 
 	data := Data{Version: version}
@@ -89,24 +82,6 @@ func main() {
 	if err := updateHashFile(data.Version, "x86_64", ""); err != nil {
 		klog.Fatalf("failed to update hash file: %v", err)
 	}
-}
-
-// latestStable returns the greatest stable version (without 'v') among 'docker-v*' tags,
-// or an empty string if there is none. Pre-releases, non-canonical versions (ie, 'v29.9' or
-// 'v29.9.3+build', which have no matching download) and other tags are ignored.
-func latestStable(tags []string) string {
-	stable := ""
-	for _, tag := range tags {
-		ver, ok := strings.CutPrefix(tag, dockerTagPrefix)
-		// semver.Canonical returns "" for invalid versions, so this also rejects them.
-		if !ok || semver.Canonical(ver) != ver || semver.Prerelease(ver) != "" {
-			continue
-		}
-		if stable == "" || semver.Compare(ver, stable) == 1 {
-			stable = ver
-		}
-	}
-	return strings.TrimPrefix(stable, "v")
 }
 
 func updateHashFile(version, arch, folderSuffix string) error {
