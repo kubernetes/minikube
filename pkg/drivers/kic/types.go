@@ -24,12 +24,12 @@ import (
 
 const (
 	// Version is the current version of kic
-	Version = "v0.0.51-1790412185-23807"
+	Version = "v0.0.51-1795853672-24142"
 
 	// SHA of the kic base image
-	baseImageSHA = "4fd353d46fe5a5eaa45f2f18a37bfd83b97910c6fdeac3d2927cebb6e0add494"
+	baseImageSHA = "f33adc47624ade219b85c6d49c5d72dd958d44aae4c3607e921f5f86af7e8456"
 	// The name of the GCR kicbase repository
-	gcrRepo = "gcr.io/k8s-minikube/kicbase-builds"
+	gcrRepo = "docker.io/kicbase/build"
 	// The name of the Dockerhub kicbase repository
 	dockerhubRepo = "docker.io/kicbase/build"
 )
@@ -48,6 +48,13 @@ var (
 		fmt.Sprintf("%s:%s", dockerhubRepo, Version),
 	}
 )
+
+// DefaultImages returns the kicbase images used by default, in priority order.
+// Only the primary image is published at the moment; additional registry
+// fallbacks can be appended when they are available.
+func DefaultImages() []string {
+	return []string{BaseImage}
+}
 
 // Config is configuration for the kic driver used by registry
 type Config struct {
