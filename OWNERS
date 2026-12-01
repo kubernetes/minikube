@@ -6,6 +6,7 @@ reviewers:
   - comradeprogrammer
   - nirs
   - spowelljr
+  - bobsira
 approvers:
   - sig-cluster-lifecycle-leads
   - medyagh
