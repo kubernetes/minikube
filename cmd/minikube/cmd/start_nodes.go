@@ -31,6 +31,20 @@ import (
 	"k8s.io/minikube/pkg/minikube/out"
 )
 
+// prepareNodeDefinitions isolates --node setup from the main startup flow.
+// It resolves the requested topology before validating and applying node defaults.
+// Without --node, existing flags and configuration are left unchanged.
+func prepareNodeDefinitions(cmd *cobra.Command, existing *config.ClusterConfig, hostOS string, v *viper.Viper) ([]config.Node, error) {
+	definitions, err := resolveNodes(cmd, existing, v)
+	if err != nil {
+		return nil, err
+	}
+	if err := applyNodeDefaults(cmd, existing, definitions, hostOS, v); err != nil {
+		return nil, err
+	}
+	return definitions, nil
+}
+
 // parseNodeSpecs parses each occurrence independently; commas separate fields, not nodes.
 func parseNodeSpecs(specs []string) ([]config.Node, error) {
 	if len(specs) == 0 {

@@ -143,6 +143,7 @@ func TestNodeDefaults(t *testing.T) {
 		hostOS string
 		err    string
 	}{
+		{name: "invalid specification", args: []string{"--node=os=windows"}, hostOS: "windows", err: "role is required"},
 		{name: "linux independent of host", args: []string{"--node=role=control-plane", "--node=role=worker", "--driver=docker"}, hostOS: "darwin"},
 		{name: "mixed defaults", args: []string{"--node=role=control-plane", "--node=role=worker,os=windows"}, hostOS: "windows"},
 		{name: "mixed explicit defaults", args: []string{"--node=role=control-plane", "--node=role=worker,os=windows", "--driver=hyperv", "--cni=flannel", "--container-runtime=containerd"}, hostOS: "windows"},
@@ -161,12 +162,8 @@ func TestNodeDefaults(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd, v := nodeFlagCommand(t, tc.args...)
-			ns, err := resolveNodes(cmd, nil, v)
-			if err != nil {
-				t.Fatal(err)
-			}
 			before := v.AllSettings()
-			err = applyNodeDefaults(cmd, nil, ns, tc.hostOS, v)
+			ns, err := prepareNodeDefinitions(cmd, nil, tc.hostOS, v)
 			if tc.err != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.err) {
 					t.Fatalf("error = %v; want %q", err, tc.err)
@@ -227,10 +224,7 @@ func TestNodeSavedTopology(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			ns, err := resolveNodes(cmd, &saved, v)
-			if err == nil {
-				err = applyNodeDefaults(cmd, &saved, ns, "windows", v)
-			}
+			ns, err := prepareNodeDefinitions(cmd, &saved, "windows", v)
 			if tc.err != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.err) {
 					t.Fatalf("error = %v; want %q", err, tc.err)
@@ -271,12 +265,9 @@ func TestNodeLegacyInputsUnchanged(t *testing.T) {
 				{Name: "saved-ha", Nodes: []config.Node{{ControlPlane: true}, {Name: "m02", ControlPlane: true}, {Name: "m03", ControlPlane: true}}},
 				{Name: "saved-mixed", Nodes: []config.Node{{ControlPlane: true}, {Name: "m02", Guest: config.Guest{Name: "windows"}}}},
 			} {
-				ns, err := resolveNodes(cmd, existing, v)
+				ns, err := prepareNodeDefinitions(cmd, existing, "linux", v)
 				if err != nil || ns != nil {
 					t.Fatalf("legacy input intercepted: %+v, %v", ns, err)
-				}
-				if err := applyNodeDefaults(cmd, existing, ns, "linux", v); err != nil {
-					t.Fatal(err)
 				}
 				if !reflect.DeepEqual(before, v.AllSettings()) {
 					t.Fatal("--node handling changed existing flag/config behavior")

@@ -192,7 +192,6 @@ func runStart(cmd *cobra.Command, _ []string) {
 		out.WarningT("Profile name '{{.name}}' is not valid", out.V{"name": ClusterFlagValue()})
 		exit.Message(reason.Usage, "Only alphanumeric and dashes '-' are permitted. Minimum 2 characters, starting with alphanumeric.")
 	}
-
 	existing, err := config.Load(ClusterFlagValue())
 	if err != nil && !config.IsNotExist(err) {
 		kind := reason.HostConfigLoad
@@ -202,11 +201,8 @@ func runStart(cmd *cobra.Command, _ []string) {
 		exit.Message(kind, "Unable to load config: {{.error}}", out.V{"error": err})
 	}
 
-	nodeDefinitions, err := resolveNodes(cmd, existing, viper.GetViper())
+	nodeDefinitions, err := prepareNodeDefinitions(cmd, existing, runtime.GOOS, viper.GetViper())
 	if err != nil {
-		exit.Message(reason.Usage, "{{.err}}", out.V{"err": err})
-	}
-	if err := applyNodeDefaults(cmd, existing, nodeDefinitions, runtime.GOOS, viper.GetViper()); err != nil {
 		exit.Message(reason.Usage, "{{.err}}", out.V{"err": err})
 	}
 
