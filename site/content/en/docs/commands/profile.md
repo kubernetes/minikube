@@ -17,6 +17,19 @@ profile sets the current minikube profile, or gets the current profile if no arg
 minikube profile [MINIKUBE_PROFILE_NAME].  You can return to the default minikube profile by running `minikube profile default` [flags]
 ```
 
+### Examples
+
+```
+  # List available profiles
+  minikube profile list
+
+  # Switch to an existing profile (for example, dev-cluster)
+  minikube profile dev-cluster
+
+  # Show the current profile
+  minikube profile
+```
+
 ### Options inherited from parent commands
 
 ```
