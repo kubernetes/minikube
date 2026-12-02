@@ -78,7 +78,7 @@ docker run --rm hello-world
 See the [official install guide](https://minikube.sigs.k8s.io/docs/start/) for full options. The quick Linux path:
 
 ```bash
-curl -fSLO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+curl -fSLO https://github.com/kubernetes/minikube/releases/latest/download/minikube-linux-amd64
 sudo install minikube-linux-amd64 /usr/local/bin/minikube
 rm minikube-linux-amd64
 

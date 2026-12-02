@@ -28,7 +28,7 @@ import (
 )
 
 const (
-	downloadURL = "https://storage.googleapis.com/minikube/releases/%s/minikube-%s-%s%s"
+	downloadURL = "https://github.com/kubernetes/minikube/releases/download/%s/minikube-%s-%s%s"
 )
 
 // CalculateSizeInMB returns the number of MB in the human readable string

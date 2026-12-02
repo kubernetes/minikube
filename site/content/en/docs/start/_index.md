@@ -178,7 +178,7 @@ sudo install minikube-linux-amd64 /usr/local/bin/minikube && rm minikube-linux-a
 
 {{% quiz_instruction id="/Linux/x86-64/Stable/Debian package" %}}
 ```shell
-curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube_latest_amd64.deb
+curl -LO https://github.com/kubernetes/minikube/releases/latest/download/minikube_latest_amd64.deb
 sudo dpkg -i minikube_latest_amd64.deb
 ```
 {{% /quiz_instruction %}}
@@ -193,7 +193,7 @@ curl -L $u > minikube_beta_amd64.deb && sudo dpkg -i minikube_beta_amd64.deb
 
 {{% quiz_instruction id="/Linux/x86-64/Stable/RPM package" %}}
 ```shell
-curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-latest.x86_64.rpm
+curl -LO https://github.com/kubernetes/minikube/releases/latest/download/minikube-latest.x86_64.rpm
 sudo rpm -Uvh minikube-latest.x86_64.rpm
 ```
 {{% /quiz_instruction %}}
@@ -223,7 +223,7 @@ sudo install minikube-linux-arm64 /usr/local/bin/minikube && rm minikube-linux-a
 
 {{% quiz_instruction id="/Linux/ARM64/Stable/Debian package" %}}
 ```shell
-curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube_latest_arm64.deb
+curl -LO https://github.com/kubernetes/minikube/releases/latest/download/minikube_latest_arm64.deb
 sudo dpkg -i minikube_latest_arm64.deb
 ```
 {{% /quiz_instruction %}}
@@ -238,7 +238,7 @@ curl -L $u > minikube_beta_arm64.deb && sudo dpkg -i minikube_beta_arm64.deb
 
 {{% quiz_instruction id="/Linux/ARM64/Stable/RPM package" %}}
 ```shell
-curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-latest.aarch64.rpm
+curl -LO https://github.com/kubernetes/minikube/releases/latest/download/minikube-latest.aarch64.rpm
 sudo rpm -Uvh minikube-latest.aarch64.rpm
 ```
 {{% /quiz_instruction %}}
@@ -268,31 +268,31 @@ sudo install minikube-linux-ppc64le /usr/local/bin/minikube && rm minikube-linux
 
 {{% quiz_instruction id="/Linux/ppc64/Stable/Debian package" %}}
 ```shell
-curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube_latest_ppc64le.deb
-sudo dpkg -i minikube_latest_ppc64le.deb
+curl -LO https://github.com/kubernetes/minikube/releases/latest/download/minikube_latest_ppc64el.deb
+sudo dpkg -i minikube_latest_ppc64el.deb
 ```
 {{% /quiz_instruction %}}
 
 {{% quiz_instruction id="/Linux/ppc64/Beta/Debian package" %}}
 ```shell
 r=https://api.github.com/repos/kubernetes/minikube/releases
-u=$(curl -s $r | grep -o 'http.*download/v.*beta.*/minikube_.*_ppc64le.deb' | head -n1)
-curl -L $u > minikube_beta_ppc64le.deb && sudo dpkg -i minikube_beta_ppc64le.deb
+u=$(curl -s $r | grep -o 'http.*download/v.*beta.*/minikube_.*_ppc64el.deb' | head -n1)
+curl -L $u > minikube_beta_ppc64el.deb && sudo dpkg -i minikube_beta_ppc64el.deb
 ```
 {{% /quiz_instruction %}}
 
 {{% quiz_instruction id="/Linux/ppc64/Stable/RPM package" %}}
 ```shell
-curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-latest.ppc64el.rpm
-sudo rpm -Uvh minikube-latest.ppc64el.rpm
+curl -LO https://github.com/kubernetes/minikube/releases/latest/download/minikube-latest.ppc64le.rpm
+sudo rpm -Uvh minikube-latest.ppc64le.rpm
 ```
 {{% /quiz_instruction %}}
 
 {{% quiz_instruction id="/Linux/ppc64/Beta/RPM package" %}}
 ```shell
 r=https://api.github.com/repos/kubernetes/minikube/releases
-u=$(curl -s $r | grep -o 'http.*download/v.*beta.*/minikube-.*.ppc64el.rpm' | head -n1)
-curl -L $u > minikube-beta.ppc64el.rpm && sudo rpm -Uvh minikube-beta.ppc64el.rpm
+u=$(curl -s $r | grep -o 'http.*download/v.*beta.*/minikube-.*.ppc64le.rpm' | head -n1)
+curl -L $u > minikube-beta.ppc64le.rpm && sudo rpm -Uvh minikube-beta.ppc64le.rpm
 ```
 {{% /quiz_instruction %}}
 
@@ -313,7 +313,7 @@ sudo install minikube-linux-s390x /usr/local/bin/minikube && rm minikube-linux-s
 
 {{% quiz_instruction id="/Linux/S390x/Stable/Debian package" %}}
 ```shell
-curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube_latest_s390x.deb
+curl -LO https://github.com/kubernetes/minikube/releases/latest/download/minikube_latest_s390x.deb
 sudo dpkg -i minikube_latest_s390x.deb
 ```
 {{% /quiz_instruction %}}
@@ -328,7 +328,7 @@ curl -L $u > minikube_beta_s390x.deb && sudo dpkg -i minikube_beta_s390x.deb
 
 {{% quiz_instruction id="/Linux/S390x/Stable/RPM package" %}}
 ```shell
-curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-latest.s390x.rpm
+curl -LO https://github.com/kubernetes/minikube/releases/latest/download/minikube-latest.s390x.rpm
 sudo rpm -Uvh minikube-latest.s390x.rpm
 ```
 {{% /quiz_instruction %}}
@@ -418,7 +418,7 @@ choco install minikube
 {{% /quiz_instruction %}}
 
 {{% quiz_instruction id="/Windows/x86-64/Stable/.exe download" %}}
-1. Download and run the installer for the [latest release](https://storage.googleapis.com/minikube/releases/latest/minikube-installer.exe).
+1. Download and run the installer for the [latest release](https://github.com/kubernetes/minikube/releases/latest/download/minikube-installer.exe).
 <br>
     Or if using `PowerShell`, use this command:
     ```powershell
