@@ -883,13 +883,11 @@ func tryRegistry(r command.Runner, driverName, imageRepository, ip string) {
 func prepareNone() {
 	register.Reg.SetStep(register.ConfiguringLHEnv)
 	out.Step(style.StartingNone, "Configuring local host environment ...")
-	if viper.GetBool(config.WantNoneDriverWarning) {
-		out.Styled(style.Empty, "")
-		out.Styled(style.Notice, "The 'none' driver is designed for experts who need to integrate with an existing VM")
-		out.Styled(style.Tip, "Most users should use the newer 'docker' driver instead, which does not require root!")
-		out.Styled(style.Documentation, "For more information, see: https://minikube.sigs.k8s.io/docs/reference/drivers/none/")
-		out.Styled(style.Empty, "")
-	}
+	out.Styled(style.Empty, "")
+	out.Styled(style.Notice, "The 'none' driver is designed for experts who need to integrate with an existing VM")
+	out.Styled(style.Tip, "Most users should use the newer 'docker' driver instead, which does not require root!")
+	out.Styled(style.Documentation, "For more information, see: https://minikube.sigs.k8s.io/docs/reference/drivers/none/")
+	out.Styled(style.Empty, "")
 
 	if os.Getenv("CHANGE_MINIKUBE_NONE_USER") == "" {
 		home := os.Getenv("HOME")
