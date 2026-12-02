@@ -34,6 +34,7 @@ import (
 	"k8s.io/minikube/pkg/minikube/driver"
 	"k8s.io/minikube/pkg/minikube/proxy"
 	"k8s.io/minikube/pkg/minikube/run"
+	"k8s.io/minikube/pkg/version"
 )
 
 func TestGetKubernetesVersion(t *testing.T) {
@@ -780,6 +781,8 @@ func TestImageMatchesBinaryVersion(t *testing.T) {
 		{"v1.31.1", "v1.31.0", false},
 		{"v1.38.0", "v1.38.1", true},
 		{"v1.38.1", "v1.38.0", false},
+		{"v1.39.0", version.UnsetVersion, true},
+		{"v1.39.0", "", true},
 	}
 
 	for _, tc := range tests {
