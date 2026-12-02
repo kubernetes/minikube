@@ -77,10 +77,11 @@ func saveFile(r io.Reader) (string, error) {
 
 // loadImageCmd represents the image load command
 var loadImageCmd = &cobra.Command{
-	Use:     "load IMAGE | ARCHIVE | -",
-	Short:   "Load an image into minikube",
-	Long:    "Load an image into minikube",
-	Example: "minikube image load image\nminikube image load image.tar",
+	Use:   "load IMAGE | ARCHIVE | -",
+	Short: "Load an image into minikube",
+	Long:  "Load an image into minikube",
+	Example: `  minikube image load image
+  minikube image load image.tar`,
 	Run: func(_ *cobra.Command, args []string) {
 		if len(args) == 0 {
 			exit.Message(reason.Usage, "Please provide an image in your local daemon to load into minikube via <minikube image load IMAGE_NAME>")
@@ -170,10 +171,11 @@ func readFile(w io.Writer, tmp string) error {
 
 // saveImageCmd represents the image load command
 var saveImageCmd = &cobra.Command{
-	Use:     "save IMAGE [ARCHIVE | -]",
-	Short:   "Save a image from minikube",
-	Long:    "Save a image from minikube",
-	Example: "minikube image save image\nminikube image save image image.tar",
+	Use:   "save IMAGE [ARCHIVE | -]",
+	Short: "Save a image from minikube",
+	Long:  "Save a image from minikube",
+	Example: `  minikube image save image
+  minikube image save image image.tar`,
 	Run: func(_ *cobra.Command, args []string) {
 		if len(args) == 0 {
 			exit.Message(reason.Usage, "Please provide an image in the container runtime to save from minikube via <minikube image save IMAGE_NAME>")
@@ -228,11 +230,9 @@ var saveImageCmd = &cobra.Command{
 var removeImageCmd = &cobra.Command{
 	Use:   "rm IMAGE [IMAGE...]",
 	Short: "Remove one or more images",
-	Example: `
-$ minikube image rm image busybox
+	Example: `  minikube image rm image busybox
 
-$ minikube image unload image busybox
-`,
+  minikube image unload image busybox`,
 	Args:    cobra.MinimumNArgs(1),
 	Aliases: []string{"remove", "unload"},
 	Run: func(_ *cobra.Command, args []string) {
@@ -248,11 +248,9 @@ $ minikube image unload image busybox
 }
 
 var pullImageCmd = &cobra.Command{
-	Use:   "pull",
-	Short: "Pull images",
-	Example: `
-$ minikube image pull busybox
-`,
+	Use:     "pull",
+	Short:   "Pull images",
+	Example: `  minikube image pull busybox`,
 	Run: func(_ *cobra.Command, args []string) {
 		options := flags.CommandOptions()
 		profile, err := config.LoadProfile(viper.GetString(config.ProfileName))
@@ -279,7 +277,7 @@ var buildImageCmd = &cobra.Command{
 	Use:     "build PATH | URL | -",
 	Short:   "Build a container image in minikube",
 	Long:    "Build a container image, using the container runtime.",
-	Example: `minikube image build .`,
+	Example: `  minikube image build .`,
 	Run: func(_ *cobra.Command, args []string) {
 		if len(args) < 1 {
 			exit.Message(reason.Usage, "Please provide a path or url to build")
@@ -336,11 +334,9 @@ var buildImageCmd = &cobra.Command{
 }
 
 var listImageCmd = &cobra.Command{
-	Use:   "ls",
-	Short: "List images",
-	Example: `
-$ minikube image ls
-`,
+	Use:     "ls",
+	Short:   "List images",
+	Example: `  minikube image ls`,
 	Aliases: []string{"list"},
 	Run: func(_ *cobra.Command, _ []string) {
 		options := flags.CommandOptions()
@@ -356,11 +352,9 @@ $ minikube image ls
 }
 
 var tagImageCmd = &cobra.Command{
-	Use:   "tag",
-	Short: "Tag images",
-	Example: `
-$ minikube image tag source target
-`,
+	Use:     "tag",
+	Short:   "Tag images",
+	Example: `  minikube image tag source target`,
 	Aliases: []string{"list"},
 	Run: func(_ *cobra.Command, args []string) {
 		if len(args) != 2 {
@@ -380,11 +374,9 @@ $ minikube image tag source target
 }
 
 var pushImageCmd = &cobra.Command{
-	Use:   "push",
-	Short: "Push images",
-	Example: `
-$ minikube image push busybox
-`,
+	Use:     "push",
+	Short:   "Push images",
+	Example: `  minikube image push busybox`,
 	Run: func(_ *cobra.Command, args []string) {
 		options := flags.CommandOptions()
 		profile, err := config.LoadProfile(viper.GetString(config.ProfileName))
