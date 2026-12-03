@@ -22,6 +22,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -106,7 +107,7 @@ func GenMarkdownCustom(cmd *cobra.Command, w io.Writer) error {
 
 	if len(cmd.Example) > 0 {
 		buf.WriteString("### Examples\n\n")
-		fmt.Fprintf(buf, "```\n%s\n```\n\n", cmd.Example)
+		fmt.Fprintf(buf, "```shell\n%s\n```\n\n", dedent(cmd.Example))
 	}
 
 	if err := printOptions(buf, cmd); err != nil {
@@ -114,6 +115,44 @@ func GenMarkdownCustom(cmd *cobra.Command, w io.Writer) error {
 	}
 	_, err := buf.WriteTo(w)
 	return err
+}
+
+// dedent removes the whitespace prefix shared by all non-blank lines of s.
+// Blank lines and indentation relative to the common prefix are preserved.
+// It only affects generated docs; cobra's --help still prints Example verbatim.
+func dedent(s string) string {
+	lines := strings.Split(s, "\n")
+
+	// Find the whitespace prefix shared by all non-blank lines.
+	var prefix string
+	found := false
+	for _, line := range lines {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		suffix := strings.TrimLeft(line, " \t")
+		indent := line[:len(line)-len(suffix)]
+		if !found {
+			prefix = indent
+			found = true
+			continue
+		}
+		// Shrink prefix until it is also a prefix of this line's indentation.
+		for !strings.HasPrefix(indent, prefix) {
+			prefix = prefix[:len(prefix)-1]
+		}
+	}
+
+	// Strip the common prefix and normalize blank lines to empty.
+	for i, line := range lines {
+		if strings.TrimSpace(line) == "" {
+			lines[i] = ""
+		} else {
+			lines[i] = strings.TrimPrefix(line, prefix)
+		}
+	}
+
+	return strings.Join(lines, "\n")
 }
 
 func printOptions(buf *bytes.Buffer, cmd *cobra.Command) error {
