@@ -36,6 +36,7 @@ func TestDownload(t *testing.T) {
 	t.Run("PreloadNotExists", testPreloadNotExists)
 	t.Run("PreloadExistsCaching", testPreloadExistsCaching)
 	t.Run("PreloadWithCachedSizeZero", testPreloadWithCachedSizeZero)
+	t.Run("PreloadWithoutChecksumMissingCacheDir", testPreloadWithoutChecksumMissingCacheDir)
 }
 
 // Returns a mock function that sleeps before incrementing `downloadsCounter` and creates the requested file.
@@ -285,5 +286,42 @@ func testPreloadWithCachedSizeZero(t *testing.T) {
 
 	if downloadNum != 1 {
 		t.Errorf("Expected only 1 download attempt but got %v!", downloadNum)
+	}
+}
+
+// Validates that a preload is still downloaded when the checksum lookup fails
+func testPreloadWithoutChecksumMissingCacheDir(t *testing.T) {
+	setupTestMiniHome(t)
+	if err := os.RemoveAll(targetDir()); err != nil {
+		t.Fatalf("failed to remove preload cache dir: %v", err)
+	}
+
+	origGetChecksumGithub := getChecksumGithub
+	origPreloadStates := preloadStates
+	t.Cleanup(func() {
+		getChecksumGithub = origGetChecksumGithub
+		preloadStates = origPreloadStates
+	})
+	preloadStates = make(map[string]map[string]preloadState)
+
+	k8sVersion := constants.DefaultKubernetesVersion
+	containerRuntime := constants.Containerd
+
+	downloadNum := 0
+	DownloadMock = mockSleepDownload(&downloadNum)
+	checkPreloadExists = func(_, _, _ string, _ ...bool) bool { return true }
+	setPreloadState(k8sVersion, containerRuntime, preloadState{exists: true, source: preloadSourceGitHub})
+	getChecksumGithub = func(_, _ string) ([]byte, error) {
+		return nil, errors.New("403 API rate limit exceeded")
+	}
+
+	if err := Preload(k8sVersion, containerRuntime, "docker"); err != nil {
+		t.Fatalf("Preload failed: %v", err)
+	}
+	if downloadNum != 1 {
+		t.Errorf("Expected 1 download attempt but got %v", downloadNum)
+	}
+	if _, err := os.Stat(TarballPath(k8sVersion, containerRuntime)); err != nil {
+		t.Errorf("Expected preload tarball to exist: %v", err)
 	}
 }
