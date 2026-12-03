@@ -53,6 +53,7 @@ import (
 
 	cmdcfg "k8s.io/minikube/cmd/minikube/cmd/config"
 	"k8s.io/minikube/cmd/minikube/cmd/flags"
+	"k8s.io/minikube/pkg/drivers/kic"
 	"k8s.io/minikube/pkg/drivers/kic/oci"
 	"k8s.io/minikube/pkg/minikube/bootstrapper/bsutil"
 	"k8s.io/minikube/pkg/minikube/bootstrapper/bsutil/kverify"
@@ -102,6 +103,7 @@ var (
 	apiServerNames             []string
 	apiServerIPs               []net.IP
 	hostRe                     = regexp.MustCompile(`^[^-][\w\.-]+$`)
+	getExpectedISOVersion      = version.GetISOVersion
 )
 
 func init() {
@@ -276,7 +278,7 @@ func runStart(cmd *cobra.Command, _ []string) {
 		}
 	}
 
-	validateBuiltImageVersion(starter.Runner, ds.Name)
+	validateBuiltImageVersion(cmd, starter.Runner, ds.Name)
 
 	if existing != nil && driver.IsKIC(existing.Driver) && viper.GetString(mountString) != "" {
 		old := ""
@@ -425,8 +427,14 @@ func virtualBoxMacOS13PlusWarning(driverName string) {
 `)
 }
 
-func validateBuiltImageVersion(r command.Runner, driverName string) {
-	if driver.IsNone(driverName) {
+const unsetImageVersion = "v0.0.0-unset"
+
+func validateBuiltImageVersion(cmd *cobra.Command, r command.Runner, driverName string) {
+	if driver.BareMetal(driverName) || driver.IsSSH(driverName) {
+		return
+	}
+	if isCustomBuiltImage(cmd, driverName) {
+		klog.Infof("Skipping image version validation for driver %q because a custom image was configured", driverName)
 		return
 	}
 	res, err := r.RunCmd(exec.Command("cat", "/version.json"))
@@ -441,33 +449,68 @@ func validateBuiltImageVersion(r command.Runner, driverName string) {
 		return
 	}
 
-	if !imageMatchesBinaryVersion(versionDetails.MinikubeVersion, version.GetVersion()) {
-		out.WarningT("Image was not built for the current minikube version. To resolve this you can delete and recreate your minikube cluster using the latest images. Expected minikube version: {{.imageMinikubeVersion}} -> Actual minikube version: {{.minikubeVersion}}", out.V{"imageMinikubeVersion": versionDetails.MinikubeVersion, "minikubeVersion": version.GetVersion()})
+	if imageType, actual, expected, mismatch := builtImageVersionMismatch(versionDetails, driverName, kic.Version, getExpectedISOVersion()); mismatch {
+		out.WarningT(
+			"The cluster {{.imageType}} image version ({{.actualVersion}}) does not match the version expected by this minikube binary ({{.expectedVersion}}). To resolve this you can delete and recreate your minikube cluster using the latest images.",
+			out.V{
+				"imageType":       imageType,
+				"actualVersion":   actual,
+				"expectedVersion": expected,
+			},
+		)
 	}
 }
 
-func imageMatchesBinaryVersion(imageVersion, binaryVersion string) bool {
-	if binaryVersion == imageVersion {
-		return true
+func isCustomBuiltImage(cmd *cobra.Command, driverName string) bool {
+	if driver.IsKIC(driverName) {
+		if cmd != nil && cmd.Flags().Changed(kicBaseImage) {
+			return true
+		}
+		v := viper.GetString(kicBaseImage)
+		return v != "" && v != kic.BaseImage
+	}
+	if driver.IsVM(driverName) && !driver.IsSSH(driverName) {
+		if cmd != nil && cmd.Flags().Changed(isoURL) {
+			return true
+		}
+		urls := viper.GetStringSlice(isoURL)
+		return len(urls) > 0 && !slices.Equal(urls, download.DefaultISOURLs())
+	}
+	return false
+}
+
+func builtImageVersionMismatch(details versionJSON, driverName, expectedKicVersion, expectedISOVersion string) (imageType, actual, expected string, mismatch bool) {
+	if driver.IsKIC(driverName) {
+		if expectedKicVersion == "" {
+			klog.Infof("Expected kicbase version is unset; skipping image version check")
+			return "", "", "", false
+		}
+		if details.KicbaseVersion == "" {
+			klog.Warningf("version.json is missing kicbase_version; skipping image version check")
+			return "", "", "", false
+		}
+		if details.KicbaseVersion != expectedKicVersion {
+			return "kicbase", details.KicbaseVersion, expectedKicVersion, true
+		}
+		return "", "", "", false
 	}
 
-	// the map below is used to map the binary version to the version the image expects
-	// this is usually done when a patch version is released but a new ISO/Kicbase is not needed
-	// that way a version mismatch warning won't be thrown
-	//
-	// ex.
-	// the v1.31.0 and v1.31.1 minikube binaries both use v1.31.0 ISO & Kicbase
-	// to prevent the v1.31.1 binary from throwing a version mismatch warning we use the map to change the binary version used in the comparison
-
-	mappedVersions := map[string]string{
-		"v1.31.1": "v1.31.0",
-		"v1.31.2": "v1.31.0",
-		// v1.38.1 minikube binary uses v1.38.0 ISO
-		"v1.38.1": "v1.38.0",
+	if driver.IsVM(driverName) && !driver.IsSSH(driverName) {
+		if expectedISOVersion == "" || expectedISOVersion == unsetImageVersion {
+			klog.Infof("Expected ISO version is unset (%q); skipping image version check", expectedISOVersion)
+			return "", "", "", false
+		}
+		if details.IsoVersion == "" {
+			klog.Warningf("version.json is missing iso_version; skipping image version check")
+			return "", "", "", false
+		}
+		if details.IsoVersion != expectedISOVersion {
+			return "ISO", details.IsoVersion, expectedISOVersion, true
+		}
+		return "", "", "", false
 	}
-	binaryVersion, ok := mappedVersions[binaryVersion]
 
-	return ok && binaryVersion == imageVersion
+	return "", "", "", false
 }
 
 func startWithDriver(cmd *cobra.Command, starter node.Starter, existing *config.ClusterConfig, options *run.CommandOptions) (*kubeconfig.Settings, error) {
