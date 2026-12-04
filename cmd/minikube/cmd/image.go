@@ -326,11 +326,12 @@ var buildImageCmd = &cobra.Command{
 			out.Stringf("minikube detects that you are using DOS-style path %s. minikube will convert it to UNIX-style by replacing all \\ to /\n", dockerFile)
 			dockerFile = strings.ReplaceAll(dockerFile, "\\", "/")
 		}
-		if err := machine.BuildImage(img, dockerFile, tag, push, buildEnv, buildOpt, []*config.Profile{profile}, allNodes, nodeName, options); err != nil {
-			exit.Error(reason.GuestImageBuild, "Failed to build image", err)
-		}
+		err = machine.BuildImage(img, dockerFile, tag, push, buildEnv, buildOpt, []*config.Profile{profile}, allNodes, nodeName, options)
 		if tmp != "" {
 			os.Remove(tmp)
+		}
+		if err != nil {
+			exit.Error(reason.GuestImageBuild, "Failed to build image", err)
 		}
 	},
 }
