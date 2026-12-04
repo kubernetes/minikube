@@ -53,7 +53,13 @@ func MaybePrintUpdateTextFromAliyunMirror(options *run.CommandOptions) {
 	maybePrintUpdateText(GithubMinikubeReleasesAliyunURL, GithubMinikubeBetaReleasesAliyunURL, lastUpdateCheckFilePath, options)
 }
 
+var getLocalVersion = version.GetVersion
+
 func maybePrintUpdateText(latestReleasesURL string, betaReleasesURL string, lastUpdatePath string, options *run.CommandOptions) {
+	v := getLocalVersion()
+	if v == "" || v == version.UnsetVersion {
+		return
+	}
 	latestVersion, err := latestVersionFromURL(latestReleasesURL)
 	if err != nil {
 		klog.Warning(err)
@@ -62,7 +68,7 @@ func maybePrintUpdateText(latestReleasesURL string, betaReleasesURL string, last
 	if !shouldCheckURLVersion(lastUpdatePath, options) {
 		return
 	}
-	localVersion, err := version.GetSemverVersion()
+	localVersion, err := semver.Make(strings.TrimPrefix(v, version.VersionPrefix))
 	if err != nil {
 		klog.Warning(err)
 		return

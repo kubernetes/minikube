@@ -108,7 +108,8 @@ func latestGitHubReleaseSemver(latestURL string) (semver.Version, error) {
 	return semver.Make(strings.TrimPrefix(tag, version.VersionPrefix))
 }
 
-func legacyMinikubeVersion() string {
+func legacyMinikubeVersion(t *testing.T) string {
+	t.Helper()
 	// Use the previous minor release, which should be recent enough for upgrade coverage.
 	// Keep the same-major assumption explicit; update this as part of the v2 work.
 	// note: Test*BinaryUpgrade require minikube v1.22+ to satisfy newer containerd config structure
@@ -123,16 +124,16 @@ func legacyMinikubeVersion() string {
 			return resolveErr
 		}, time.Second, 30*time.Second)
 		if err != nil {
-			panic(fmt.Sprintf("failed to resolve latest minikube release version from %s: %v", githubLatestReleaseURL, err))
+			t.Fatalf("failed to resolve latest minikube release version from %s: %v", githubLatestReleaseURL, err)
 		}
 	} else {
 		current, err = version.GetSemverVersion()
 		if err != nil {
-			panic(fmt.Sprintf("failed to parse current minikube version %q: %v", v, err))
+			t.Fatalf("failed to parse current minikube version %q: %v", v, err)
 		}
 	}
 	if current.Major != 1 || current.Minor == 0 {
-		panic(fmt.Sprintf("previous-minor selection assumes minikube v1.x (minor >= 1); got %q", current.String()))
+		t.Fatalf("previous-minor selection assumes minikube v1.x (minor >= 1); got %q", current.String())
 	}
 	return fmt.Sprintf("%s%d.%d.0", version.VersionPrefix, current.Major, current.Minor-1)
 }
@@ -158,7 +159,7 @@ func TestRunningBinaryUpgrade(t *testing.T) {
 
 	defer CleanupWithLogs(t, profile, cancel)
 
-	desiredLegacyVersion := legacyMinikubeVersion()
+	desiredLegacyVersion := legacyMinikubeVersion(t)
 	tf, err := installRelease(desiredLegacyVersion)
 	if err != nil {
 		t.Fatalf("%s release installation failed: %v", desiredLegacyVersion, err)
@@ -219,7 +220,7 @@ func TestStoppedBinaryUpgrade(t *testing.T) {
 
 	defer CleanupWithLogs(t, profile, cancel)
 
-	desiredLegacyVersion := legacyMinikubeVersion()
+	desiredLegacyVersion := legacyMinikubeVersion(t)
 	var tf *os.File
 	t.Run("Setup", func(t *testing.T) {
 		var err error
@@ -373,7 +374,7 @@ func TestMissingContainerUpgrade(t *testing.T) {
 
 	defer CleanupWithLogs(t, profile, cancel)
 
-	legacyVersion := legacyMinikubeVersion()
+	legacyVersion := legacyMinikubeVersion(t)
 
 	tf, err := installRelease(legacyVersion)
 	if err != nil {

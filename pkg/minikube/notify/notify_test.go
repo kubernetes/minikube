@@ -167,11 +167,18 @@ func TestLatestVersionFromURLMalformed(t *testing.T) {
 var mockLatestVersionFromURL = semver.Make
 
 func TestMaybePrintUpdateText(t *testing.T) {
+	origLatestVersionFromURL := latestVersionFromURL
+	origGetLocalVersion := getLocalVersion
+	t.Cleanup(func() {
+		latestVersionFromURL = origLatestVersionFromURL
+		getLocalVersion = origGetLocalVersion
+	})
 	latestVersionFromURL = mockLatestVersionFromURL
 
 	tempDir := tests.MakeTempDir(t)
 
 	var tc = []struct {
+		localVersion               string
 		wantUpdateNotification     bool
 		wantBetaUpdateNotification bool
 		latestFullVersionFromURL   string
@@ -180,6 +187,7 @@ func TestMaybePrintUpdateText(t *testing.T) {
 		want                       string
 	}{
 		{
+			localVersion:               "v1.39.0",
 			wantUpdateNotification:     true,
 			wantBetaUpdateNotification: true,
 			latestFullVersionFromURL:   "99.0.0",
@@ -188,6 +196,7 @@ func TestMaybePrintUpdateText(t *testing.T) {
 			want:                       "99.0.0 ",
 		},
 		{
+			localVersion:               "v1.39.0",
 			wantUpdateNotification:     true,
 			wantBetaUpdateNotification: true,
 			latestFullVersionFromURL:   "97.0.0",
@@ -196,6 +205,7 @@ func TestMaybePrintUpdateText(t *testing.T) {
 			want:                       "98.0.0-beta.0",
 		},
 		{
+			localVersion:               "v1.39.0",
 			wantUpdateNotification:     false,
 			wantBetaUpdateNotification: true,
 			latestFullVersionFromURL:   "97.0.0",
@@ -203,17 +213,27 @@ func TestMaybePrintUpdateText(t *testing.T) {
 			description:                "notification unwanted",
 		},
 		{
+			localVersion:               "v1.39.0",
 			wantUpdateNotification:     true,
 			wantBetaUpdateNotification: false,
-			latestFullVersionFromURL:   "0.0.0-unset",
+			latestFullVersionFromURL:   "1.39.0",
 			latestBetaVersionFromURL:   "95.0.0-beta.0",
 			description:                "beta notification unwanted",
+		},
+		{
+			localVersion:               version.UnsetVersion,
+			wantUpdateNotification:     true,
+			wantBetaUpdateNotification: true,
+			latestFullVersionFromURL:   "99.0.0",
+			latestBetaVersionFromURL:   "99.0.0-beta.0",
+			description:                "unset version skips notification",
 		},
 	}
 
 	viper.Set(config.ReminderWaitPeriodInHours, 24)
 	for _, tt := range tc {
 		t.Run(tt.description, func(t *testing.T) {
+			getLocalVersion = func() string { return tt.localVersion }
 			outputBuffer := tests.NewFakeFile()
 			out.SetOutFile(outputBuffer)
 
@@ -231,7 +251,7 @@ func TestMaybePrintUpdateText(t *testing.T) {
 			got := outputBuffer.String()
 			if (tt.want == "" && len(got) != 0) || (tt.want != "" && !strings.Contains(got, tt.want)) {
 				t.Fatalf("Expected MaybePrintUpdateText to contain the text %q as the current version is %s and full version %s and beta version %s, but output was [%s]",
-					tt.want, version.GetVersion(), tt.latestFullVersionFromURL, tt.latestBetaVersionFromURL, outputBuffer.String())
+					tt.want, tt.localVersion, tt.latestFullVersionFromURL, tt.latestBetaVersionFromURL, outputBuffer.String())
 			}
 		})
 	}
