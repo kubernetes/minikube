@@ -59,11 +59,13 @@ func setupTestMiniHome(t *testing.T) {
 	origCheckCache := checkCache
 	origCheckPreloadExists := checkPreloadExists
 	origGetChecksumGCS := getChecksumGCS
+	origGetChecksumGithub := getChecksumGithub
 	t.Cleanup(func() {
 		DownloadMock = origDownloadMock
 		checkCache = origCheckCache
 		checkPreloadExists = origCheckPreloadExists
 		getChecksumGCS = origGetChecksumGCS
+		getChecksumGithub = origGetChecksumGithub
 	})
 }
 
@@ -288,10 +290,8 @@ func testPreloadWithCachedSizeZero(t *testing.T) {
 func testPreloadWithoutChecksumMissingCacheDir(t *testing.T) {
 	setupTestMiniHome(t)
 
-	origGetChecksumGithub := getChecksumGithub
 	origPreloadStates := preloadStates
 	t.Cleanup(func() {
-		getChecksumGithub = origGetChecksumGithub
 		preloadStates = origPreloadStates
 	})
 	preloadStates = make(map[string]map[string]preloadState)
