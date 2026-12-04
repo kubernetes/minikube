@@ -36,7 +36,7 @@ func TestDownload(t *testing.T) {
 	t.Run("PreloadNotExists", testPreloadNotExists)
 	t.Run("PreloadExistsCaching", testPreloadExistsCaching)
 	t.Run("PreloadWithCachedSizeZero", testPreloadWithCachedSizeZero)
-	t.Run("PreloadWithoutChecksumMissingCacheDir", testPreloadWithoutChecksumMissingCacheDir)
+	t.Run("DownloadPreloadWithoutChecksum", testDownloadPreloadWithoutChecksum)
 }
 
 // Returns a mock function that sleeps before incrementing `downloadsCounter` and creates the requested file.
@@ -286,34 +286,36 @@ func testPreloadWithCachedSizeZero(t *testing.T) {
 	}
 }
 
-// Validates that a preload is still downloaded when the checksum lookup fails
-func testPreloadWithoutChecksumMissingCacheDir(t *testing.T) {
+// A failed checksum lookup must not prevent caching a preload on a fresh install
+// where the preload cache directory does not exist yet.
+func testDownloadPreloadWithoutChecksum(t *testing.T) {
 	setupTestMiniHome(t)
+	targetPath := TarballPath(constants.DefaultKubernetesVersion, constants.Containerd)
 
-	origPreloadStates := preloadStates
-	t.Cleanup(func() {
-		preloadStates = origPreloadStates
-	})
-	preloadStates = make(map[string]map[string]preloadState)
-
-	k8sVersion := constants.DefaultKubernetesVersion
-	containerRuntime := constants.Containerd
-
-	downloadNum := 0
-	DownloadMock = mockSleepDownload(&downloadNum)
-	checkPreloadExists = func(_, _, _ string, _ ...bool) bool { return true }
-	setPreloadState(k8sVersion, containerRuntime, preloadState{exists: true, source: preloadSourceGitHub})
 	getChecksumGithub = func(_, _ string) ([]byte, error) {
 		return nil, errors.New("403 API rate limit exceeded")
 	}
 
-	if err := Preload(k8sVersion, containerRuntime, "docker"); err != nil {
-		t.Fatalf("Preload failed: %v", err)
+	const contents = "preload data"
+	DownloadMock = func(_, dst string) error {
+		return os.WriteFile(dst, []byte(contents), 0o600)
 	}
-	if downloadNum != 1 {
-		t.Errorf("Expected 1 download attempt but got %v", downloadNum)
+
+	err := downloadPreload(
+		constants.DefaultKubernetesVersion,
+		constants.Containerd,
+		preloadSourceGitHub,
+		targetPath,
+	)
+	if err != nil {
+		t.Fatalf("downloadPreload failed: %v", err)
 	}
-	if _, err := os.Stat(TarballPath(k8sVersion, containerRuntime)); err != nil {
-		t.Errorf("Expected preload tarball to exist: %v", err)
+
+	got, err := os.ReadFile(targetPath)
+	if err != nil {
+		t.Fatalf("failed to read cached preload: %v", err)
+	}
+	if string(got) != contents {
+		t.Errorf("cached preload = %q, want %q", got, contents)
 	}
 }
