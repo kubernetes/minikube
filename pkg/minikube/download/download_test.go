@@ -49,17 +49,12 @@ func mockSleepDownload(downloadsCounter *int) func(src, dst string) error {
 	}
 }
 
-//	point each subtest at an isolated MINIKUBE_HOME, pre-create the preload cache directory,
-//
-// and automatically restore the global download/preload mocks after each run.
-// Applied the helper across all download-related tests
+// setupTestMiniHome gives each test a fresh MINIKUBE_HOME without creating the
+// cache directory and restores the shared download/preload mocks afterward.
 func setupTestMiniHome(t *testing.T) {
 	t.Helper()
 	tmpHome := t.TempDir()
 	t.Setenv(localpath.MinikubeHome, tmpHome)
-	if err := os.MkdirAll(targetDir(), 0o755); err != nil {
-		t.Fatalf("failed to create preload cache dir: %v", err)
-	}
 	origDownloadMock := DownloadMock
 	origCheckCache := checkCache
 	origCheckPreloadExists := checkPreloadExists
@@ -292,9 +287,6 @@ func testPreloadWithCachedSizeZero(t *testing.T) {
 // Validates that a preload is still downloaded when the checksum lookup fails
 func testPreloadWithoutChecksumMissingCacheDir(t *testing.T) {
 	setupTestMiniHome(t)
-	if err := os.RemoveAll(targetDir()); err != nil {
-		t.Fatalf("failed to remove preload cache dir: %v", err)
-	}
 
 	origGetChecksumGithub := getChecksumGithub
 	origPreloadStates := preloadStates
