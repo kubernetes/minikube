@@ -819,7 +819,6 @@
 	"Unset variables instead of setting them": "変数をセットせず解除します",
 	"Update Docker to the latest minor version, this version is unsupported": "Docker を最新のマイナーバージョンに更新してください (このバージョンは未サポートです)",
 	"Update kubeconfig in case of an IP or port change": "IP アドレスやポート番号が変わった場合に kubeconfig を更新してください",
-	"Update server returned an empty list": "空リストを返したサーバーを更新してください",
 	"Updating the running {{.driver_name}} \"{{.cluster}}\" {{.machine_type}} ...": "実行中の {{.driver_name}} 「{{.cluster}}」 {{.machine_type}} を更新しています...",
 	"Upgrade to QEMU v3.1.0+, run 'virt-host-validate', or ensure that you are not running in a nested VM environment.": "QEMU v3.1.0 以降にアップグレードするか、'virt-host-validate' を実行するか、ネストされた VM 環境中で実行されていないことを確認してください。",
 	"Usage": "使用法",
