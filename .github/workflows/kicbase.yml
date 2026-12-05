@@ -254,18 +254,15 @@ jobs:
         run: |
           PR_AUTHOR=$(gh pr view "${PR_NUMBER}" --json author --jq '.author.login')
           if [ "${JOB_STATUS}" = "cancelled" ]; then
-            STATE=error
-            DESCRIPTION="Build was cancelled"
             BODY="Building a new kicbase image for this PR was cancelled, most likely by a newer \`ok-to-build-image\`."
           else
-            STATE=failure
             DESCRIPTION="${FAILURE_REASON:-Building the kicbase image failed}"
             BODY="Hi @${PR_AUTHOR}, building a new kicbase image failed: ${FAILURE_REASON:-see the build logs}."
+            # Status descriptions are limited to 140 characters.
+            gh api --silent -X POST "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
+              -f state=failure -f context="${STATUS_CONTEXT}" -f target_url="${RUN_URL}" \
+              -f description="${DESCRIPTION:0:140}"
           fi
-          # Status descriptions are limited to 140 characters.
-          gh api --silent -X POST "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
-            -f state="${STATE}" -f context="${STATUS_CONTEXT}" -f target_url="${RUN_URL}" \
-            -f description="${DESCRIPTION:0:140}"
           GH_TOKEN="${BOT_TOKEN}" gh pr comment "${PR_NUMBER}" --body "${BODY}
 
           Build logs: ${RUN_URL}"
@@ -381,11 +378,8 @@ jobs:
           DIGEST="${SHA#sha256:}"
           PR_AUTHOR=$(gh pr view "${PR_NUMBER}" --json author --jq '.author.login')
           if [ "${JOB_STATUS}" = "cancelled" ]; then
-            STATE=error
-            DESCRIPTION="Build was cancelled"
             BODY="Updating this PR with the newly built kicbase image \`${IMAGE_REF}:${KIC_VERSION}\` was cancelled, most likely by a newer \`ok-to-build-image\`."
           else
-            STATE=failure
             DESCRIPTION="Built ${IMAGE_REF}:${KIC_VERSION} but failed to update the PR"
             BODY="Hi @${PR_AUTHOR}, we built the kicbase image \`${IMAGE_REF}:${KIC_VERSION}\` (\`${SHA}\`) but failed to update your PR.
           Please run the following command and push manually:
@@ -393,10 +387,10 @@ jobs:
           \`\`\`
           sed -i 's|Version = .*|Version = \"${KIC_VERSION}\"|;s|baseImageSHA = .*|baseImageSHA = \"${DIGEST}\"|;s|gcrRepo = .*|gcrRepo = \"${IMAGE_REF}\"|;s|dockerhubRepo = .*|dockerhubRepo = \"${IMAGE_REF}\"|' pkg/drivers/kic/types.go
           \`\`\`"
+            gh api --silent -X POST "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
+              -f state=failure -f context="${STATUS_CONTEXT}" -f target_url="${RUN_URL}" \
+              -f description="${DESCRIPTION:0:140}"
           fi
-          gh api --silent -X POST "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
-            -f state="${STATE}" -f context="${STATUS_CONTEXT}" -f target_url="${RUN_URL}" \
-            -f description="${DESCRIPTION:0:140}"
           GH_TOKEN="${BOT_TOKEN}" gh pr comment "${PR_NUMBER}" --body "${BODY}
 
           Build logs: ${RUN_URL}"
