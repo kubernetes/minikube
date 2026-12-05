@@ -29,7 +29,6 @@ Configurable fields:
  * WantUpdateNotification
  * WantBetaUpdateNotification
  * ReminderWaitPeriodInHours
- * WantNoneDriverWarning
  * WantVirtualBoxDriverWarning
  * profile
  * bootstrapper
