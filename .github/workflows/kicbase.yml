@@ -150,7 +150,7 @@ jobs:
             if [ -n "${APPROVED_SHA}" ]; then
               # Explicit pin: `ok-to-build-image <full-commit-sha>`
               if [ "${HEAD_SHA}" != "${APPROVED_SHA}" ]; then
-                fail "PR head does not match the approved SHA; comment ok-to-build-image again" "head=${HEAD_SHA} approved=${APPROVED_SHA}"
+                fail "The PR head does not match the approved SHA. To approve the current head, comment \`ok-to-build-image ${HEAD_SHA}\`" "approved=${APPROVED_SHA}"
               fi
             else
               # No pin: the head must have been pushed before the approval comment was written,
@@ -166,7 +166,7 @@ jobs:
               LAST_PUSHED_AT=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${HEAD_SHA}&event=pull_request&per_page=100" \
                 --jq '[.workflow_runs[].created_at] | max // empty')
               if [ -z "${LAST_PUSHED_AT}" ]; then
-                fail "Could not determine when the PR head was pushed; comment ok-to-build-image ${HEAD_SHA:0:12}" "head=${HEAD_SHA} (no pull_request workflow runs found)"
+                fail "Could not determine when the PR head was pushed. To approve the current head, comment \`ok-to-build-image ${HEAD_SHA}\`" "no pull_request workflow runs found"
               fi
               if [ "${LAST_PUSHED_AT}" \> "${COMMENT_AT}" ]; then
                 fail "PR head was pushed after the approval comment; comment ok-to-build-image again" "head=${HEAD_SHA} pushed=${LAST_PUSHED_AT} comment=${COMMENT_AT}"
@@ -188,10 +188,10 @@ jobs:
           FAILURE_REASON: ${{ steps.pr.outputs.failure_reason }}
         run: |
           PR_AUTHOR=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json author --jq '.author.login')
-          BODY="Hi @${PR_AUTHOR}, building a new kicbase image failed: ${FAILURE_REASON:-see the build logs}."
+          BODY="Hi @${PR_AUTHOR}, the kicbase build did not start. ${FAILURE_REASON:-See the workflow logs for details}."
           GH_TOKEN="${BOT_TOKEN}" gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "${BODY}
 
-          Build logs: ${RUN_URL}"
+          Workflow logs: ${RUN_URL}"
 
   build-kicbase:
     needs: start
