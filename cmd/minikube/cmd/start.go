@@ -447,7 +447,7 @@ func validateBuiltImageVersion(r command.Runner, driverName string) {
 }
 
 func imageMatchesBinaryVersion(imageVersion, binaryVersion string) bool {
-	if binaryVersion == imageVersion {
+	if binaryVersion == "" || binaryVersion == version.UnsetVersion || binaryVersion == imageVersion {
 		return true
 	}
 
