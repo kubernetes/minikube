@@ -301,7 +301,7 @@ var Addons = map[string]*Addon{
 			"kong-ingress-controller.yaml",
 			"0640"),
 	}, false, "kong", "3rd party (Kong HQ)", "@gAmUssA", "https://minikube.sigs.k8s.io/docs/handbook/addons/kong-ingress/", map[string]string{
-		"Kong":        "kong:3@sha256:e9b87ddd0e6087792586e2cbba5ce91eadcbdd3d3673249aa4606f7207408c0d",
+		"Kong":        "kong:3@sha256:68befe568d7fa6b97106cce18c619659529a065c6ae9d7717b77e906bf216e9e",
 		"KongIngress": "kong/kubernetes-ingress-controller:3.5.15@sha256:81def7a5302c738560b84577440a4065ce70d427784d470d5f41f6324d3c685c",
 	}, map[string]string{
 		"Kong":        "docker.io",
