@@ -231,6 +231,7 @@ See https://kubernetes.io/docs/tasks/administer-cluster/dns-custom-nameservers/
 
 ```bash
 kubectl apply -f https://raw.githubusercontent.com/kubernetes/minikube/master/deploy/addons/ingress-dns/example/example.yaml
+kubectl rollout status deployment/hello-world-app
 ```
 Note: Minimum Kubernetes version for the example ingress is 1.19
 
