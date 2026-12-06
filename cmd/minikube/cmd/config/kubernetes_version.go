@@ -17,12 +17,13 @@ limitations under the License.
 package config
 
 import (
-	"context"
+	"fmt"
 	"net/http"
+	"time"
 
-	"github.com/google/go-github/v85/github"
 	"golang.org/x/mod/semver"
 	"k8s.io/minikube/pkg/minikube/constants"
+	"k8s.io/minikube/pkg/minikube/download"
 )
 
 // supportedKubernetesVersions returns reverse-sort supported Kubernetes releases that are in [constants.OldestKubernetesVersion, constants.NewestKubernetesVersion] range, including prereleases.
@@ -39,16 +40,22 @@ func supportedKubernetesVersions() (releases []string) {
 	return releases
 }
 
-// IsInGitHubKubernetesVersions checks whether ver is in the GitHub list of K8s versions
-func IsInGitHubKubernetesVersions(ver string) (bool, error) {
-	ghc := github.NewClient(nil)
-
-	_, resp, err := ghc.Repositories.GetReleaseByTag(context.Background(), "kubernetes", "kubernetes", ver)
+// KubernetesReleaseExists reports whether version is available on the Kubernetes release server.
+func KubernetesReleaseExists(version string) (bool, error) {
+	client := &http.Client{Timeout: 10 * time.Second}
+	kubectlURL := fmt.Sprintf("%s/%s/bin/linux/amd64/kubectl", download.DefaultKubeBinariesURL(), version)
+	resp, err := client.Head(kubectlURL)
 	if err != nil {
-		if resp != nil && resp.StatusCode == http.StatusNotFound {
-			return false, nil
-		}
 		return false, err
 	}
-	return true, nil
+	defer resp.Body.Close()
+
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return true, nil
+	case http.StatusNotFound:
+		return false, nil
+	default:
+		return false, fmt.Errorf("checking %s: unexpected HTTP status %d", kubectlURL, resp.StatusCode)
+	}
 }
