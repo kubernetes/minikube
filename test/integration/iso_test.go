@@ -181,6 +181,16 @@ func TestISOImage(t *testing.T) {
 		}
 	})
 
+	t.Run("kmod8021q", func(t *testing.T) {
+		ctx, cancel := ContextWithTimeout(t, time.Second)
+		defer cancel()
+		kmod := "8021q"
+		rr, err := Run(t, exec.CommandContext(ctx, Target(), "-p", profile, "ssh", fmt.Sprintf("modinfo %s", kmod)))
+		if err != nil {
+			t.Errorf("failed to get info for kernel module %s: args %q: %v", kmod, rr.Command(), err)
+		}
+	})
+
 	t.Run("procIOAccounting", func(t *testing.T) {
 		ctx, cancel := ContextWithTimeout(t, time.Second)
 		defer cancel()
