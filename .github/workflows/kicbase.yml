@@ -219,10 +219,6 @@ jobs:
       cancel-in-progress: true
     permissions:
       contents: read
-    outputs:
-      pr_number: ${{ needs.start.outputs.pr_number }}
-      image_ref: ${{ needs.start.outputs.image_ref }}
-      head_sha: ${{ needs.start.outputs.head_sha }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
@@ -372,8 +368,8 @@ jobs:
         if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ needs.build.outputs.pr_number }}
-          EXPECTED_SHA: ${{ needs.build.outputs.head_sha }}
+          PR_NUMBER: ${{ needs.start.outputs.pr_number }}
+          EXPECTED_SHA: ${{ needs.start.outputs.head_sha }}
         run: |
           gh pr checkout "${PR_NUMBER}"
           if [ "$(git rev-parse HEAD)" != "${EXPECTED_SHA}" ]; then
@@ -383,7 +379,7 @@ jobs:
       - name: Update PR with new kicbase image
         if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
         env:
-          IMAGE_REF: ${{ needs.build.outputs.image_ref }}
+          IMAGE_REF: ${{ needs.start.outputs.image_ref }}
           KIC_VERSION: ${{ needs.start.outputs.kic_version }}
           SHA: ${{ needs.push.outputs.digest }}
         run: |
@@ -490,9 +486,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Comments are posted as minikube-bot, like the Jenkins job did.
           BOT_TOKEN: ${{ secrets.MINIKUBE_BOT_PAT || secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ needs.build.outputs.pr_number }}
-          HEAD_SHA: ${{ needs.build.outputs.head_sha }}
-          IMAGE_REF: ${{ needs.build.outputs.image_ref }}
+          PR_NUMBER: ${{ needs.start.outputs.pr_number }}
+          HEAD_SHA: ${{ needs.start.outputs.head_sha }}
+          IMAGE_REF: ${{ needs.start.outputs.image_ref }}
           KIC_VERSION: ${{ needs.start.outputs.kic_version }}
           SHA: ${{ needs.push.outputs.digest }}
           UPDATE_HEAD_SHA: ${{ needs.update.outputs.update_head_sha }}
@@ -517,9 +513,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Comments are posted as minikube-bot, like the Jenkins job did.
           BOT_TOKEN: ${{ secrets.MINIKUBE_BOT_PAT || secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ needs.build.outputs.pr_number }}
-          HEAD_SHA: ${{ needs.build.outputs.head_sha }}
-          IMAGE_REF: ${{ needs.build.outputs.image_ref }}
+          PR_NUMBER: ${{ needs.start.outputs.pr_number }}
+          HEAD_SHA: ${{ needs.start.outputs.head_sha }}
+          IMAGE_REF: ${{ needs.start.outputs.image_ref }}
           KIC_VERSION: ${{ needs.start.outputs.kic_version }}
           SHA: ${{ needs.push.outputs.digest }}
           JOB_STATUS: ${{ needs.update.result == 'success' && steps.report-success.outcome || needs.update.result }}
