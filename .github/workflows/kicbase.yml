@@ -64,6 +64,7 @@ jobs:
     outputs:
       pr_number: ${{ steps.input.outputs.pr_number }}
       image_ref: ${{ steps.input.outputs.image_ref }}
+      kic_version: ${{ steps.tag.outputs.kic_version }}
       head_sha: ${{ steps.pr.outputs.head_sha }}
       run_url: ${{ steps.pr.outputs.run_url }}
     steps:
@@ -119,6 +120,22 @@ jobs:
 
           echo "image_ref=${IMAGE_REF}" >> "$GITHUB_OUTPUT"
           echo "Validated image reference: ${IMAGE_REF}"
+
+      - name: Check out the workflow commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Derive the image tag from the trusted checkout
+        id: tag
+        env:
+          PR_NUMBER: ${{ steps.input.outputs.pr_number }}
+        run: |
+          KV=$(grep -E "Version =" pkg/drivers/kic/types.go | cut -d \" -f 2 | cut -d "-" -f 1)
+          KIC_VERSION="${KV}-$(date +%s)-${PR_NUMBER}"
+          echo "kic_version=${KIC_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Using KIC version: $KIC_VERSION"
 
       # Resolves the PR head from the API and pins the rest of the workflow to that exact
       # commit. No code from the PR runs in this step; the steps that do run code from the PR
@@ -205,7 +222,6 @@ jobs:
     outputs:
       pr_number: ${{ needs.start.outputs.pr_number }}
       image_ref: ${{ needs.start.outputs.image_ref }}
-      kic_version: ${{ steps.tag.outputs.kic_version }}
       head_sha: ${{ needs.start.outputs.head_sha }}
     steps:
       - name: Checkout repository
@@ -213,16 +229,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-
-      - name: Derive the image tag from the trusted checkout
-        id: tag
-        env:
-          PR_NUMBER: ${{ needs.start.outputs.pr_number }}
-        run: |
-          KV=$(grep -E "Version =" pkg/drivers/kic/types.go | cut -d \" -f 2 | cut -d "-" -f 1)
-          KIC_VERSION="${KV}-$(date +%s)-${PR_NUMBER}"
-          echo "kic_version=${KIC_VERSION}" >> "$GITHUB_OUTPUT"
-          echo "Using KIC version: $KIC_VERSION"
 
       - name: Check out the approved PR head
         env:
@@ -245,7 +251,7 @@ jobs:
       - name: Prepare build metadata
         id: prep
         env:
-          KIC_VERSION: ${{ steps.tag.outputs.kic_version }}
+          KIC_VERSION: ${{ needs.start.outputs.kic_version }}
         run: |
           ./hack/jenkins/build_changelog.sh deploy/kicbase/CHANGELOG || touch deploy/kicbase/CHANGELOG
           ./hack/build_auto_pause.sh "${PLATFORMS}" "${GITHUB_WORKSPACE}/deploy/kicbase"
@@ -261,7 +267,7 @@ jobs:
           file: deploy/kicbase/Dockerfile
           platforms: ${{ env.PLATFORMS }}
           outputs: type=oci,dest=${{ runner.temp }}/kicbase.tar
-          tags: "${{ needs.start.outputs.image_ref }}:${{ steps.tag.outputs.kic_version }}"
+          tags: "${{ needs.start.outputs.image_ref }}:${{ needs.start.outputs.kic_version }}"
           build-args: |
             VERSION_JSON=${{ steps.prep.outputs.version_json }}
             COMMIT_SHA=${{ steps.prep.outputs.commit_sha }}
@@ -307,7 +313,7 @@ jobs:
         id: publish
         env:
           IMAGE_REF: ${{ needs.start.outputs.image_ref }}
-          KIC_VERSION: ${{ needs.build.outputs.kic_version }}
+          KIC_VERSION: ${{ needs.start.outputs.kic_version }}
         run: |
           skopeo copy --all --digestfile "${RUNNER_TEMP}/kicbase.digest" \
             --dest-authfile "${DOCKER_CONFIG:-$HOME/.docker}/config.json" \
@@ -375,7 +381,7 @@ jobs:
         if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
         env:
           IMAGE_REF: ${{ needs.build.outputs.image_ref }}
-          KIC_VERSION: ${{ needs.build.outputs.kic_version }}
+          KIC_VERSION: ${{ needs.start.outputs.kic_version }}
           SHA: ${{ needs.push.outputs.digest }}
         run: |
           DIGEST="${SHA#sha256:}"
@@ -394,7 +400,7 @@ jobs:
           # Deliberately not named GITHUB_TOKEN: gh falls back to it when
           # GH_TOKEN is empty.
           FORK_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          KIC_VERSION: ${{ needs.build.outputs.kic_version }}
+          KIC_VERSION: ${{ needs.start.outputs.kic_version }}
         run: |
           # Select by repository, not by whether the secret happens to be set.
           # MINIKUBE_BOT_PAT exists only in kubernetes/minikube; a fork has no
@@ -484,7 +490,7 @@ jobs:
           PR_NUMBER: ${{ needs.build.outputs.pr_number }}
           HEAD_SHA: ${{ needs.build.outputs.head_sha }}
           IMAGE_REF: ${{ needs.build.outputs.image_ref }}
-          KIC_VERSION: ${{ needs.build.outputs.kic_version }}
+          KIC_VERSION: ${{ needs.start.outputs.kic_version }}
           SHA: ${{ needs.push.outputs.digest }}
           UPDATE_HEAD_SHA: ${{ needs.update.outputs.update_head_sha }}
         run: |
@@ -511,7 +517,7 @@ jobs:
           PR_NUMBER: ${{ needs.build.outputs.pr_number }}
           HEAD_SHA: ${{ needs.build.outputs.head_sha }}
           IMAGE_REF: ${{ needs.build.outputs.image_ref }}
-          KIC_VERSION: ${{ needs.build.outputs.kic_version }}
+          KIC_VERSION: ${{ needs.start.outputs.kic_version }}
           SHA: ${{ needs.push.outputs.digest }}
           JOB_STATUS: ${{ needs.update.result == 'success' && steps.report-success.outcome || needs.update.result }}
         run: |
