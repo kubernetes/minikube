@@ -18,7 +18,6 @@ limitations under the License.
 package exit
 
 import (
-	"fmt"
 	"os"
 	"runtime"
 
@@ -26,6 +25,7 @@ import (
 	"k8s.io/minikube/pkg/minikube/out"
 	"k8s.io/minikube/pkg/minikube/reason"
 	"k8s.io/minikube/pkg/minikube/style"
+	"k8s.io/minikube/pkg/minikube/translate"
 )
 
 var (
@@ -89,5 +89,5 @@ func Error(r reason.Kind, msg string, err error) {
 	}
 	// By default, unmatched errors should show a link
 	r.NewIssueLink = true
-	Message(r, fmt.Sprintf("%s: %v", msg, err))
+	Message(r, translate.T(msg)+": {{.err}}", out.V{"err": err})
 }
