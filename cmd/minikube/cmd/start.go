@@ -1335,6 +1335,9 @@ func validateFlags(cmd *cobra.Command, drvName string, existing *config.ClusterC
 
 	if driver.IsSSH(drvName) {
 		sshIPAddress := viper.GetString(sshIPAddress)
+		if sshIPAddress == "" && existing != nil {
+			sshIPAddress = existing.SSHIPAddress
+		}
 		if sshIPAddress == "" {
 			exit.Message(reason.Usage, "No IP address provided. Try specifying --ssh-ip-address, or see https://minikube.sigs.k8s.io/docs/drivers/ssh/")
 		}
