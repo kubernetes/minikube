@@ -18,6 +18,7 @@ package cmd
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -28,12 +29,16 @@ import (
 	"github.com/spf13/viper"
 
 	"k8s.io/klog/v2"
+	"k8s.io/minikube/pkg/drivers/kic"
+	"k8s.io/minikube/pkg/minikube/command"
 	cfg "k8s.io/minikube/pkg/minikube/config"
 	"k8s.io/minikube/pkg/minikube/constants"
 	"k8s.io/minikube/pkg/minikube/cruntime"
 	"k8s.io/minikube/pkg/minikube/driver"
+	"k8s.io/minikube/pkg/minikube/out"
 	"k8s.io/minikube/pkg/minikube/proxy"
 	"k8s.io/minikube/pkg/minikube/run"
+	"k8s.io/minikube/pkg/minikube/tests"
 )
 
 func TestGetKubernetesVersion(t *testing.T) {
@@ -768,25 +773,413 @@ func TestValidateStaticIP(t *testing.T) {
 	}
 }
 
-func TestImageMatchesBinaryVersion(t *testing.T) {
+func TestBuiltImageVersionMismatch(t *testing.T) {
 	tests := []struct {
-		imageVersion  string
-		binaryVersion string
-		versionMatch  bool
+		name               string
+		details            versionJSON
+		driverName         string
+		expectedKicVersion string
+		expectedISOVersion string
+		wantImageType      string
+		wantActual         string
+		wantExpected       string
+		wantMismatch       bool
 	}{
-		{"v1.17.0", "v1.17.0", true},
-		{"v1.17.0", "v1.20.0", false},
-		{"v1.31.0", "v1.31.1", true},
-		{"v1.31.1", "v1.31.0", false},
-		{"v1.38.0", "v1.38.1", true},
-		{"v1.38.1", "v1.38.0", false},
+		{
+			name: "docker matching kicbase with different minikube_version",
+			details: versionJSON{
+				KicbaseVersion:  "v0.0.51-1796120166-24158",
+				IsoVersion:      "v1.38.0",
+				MinikubeVersion: "v1.38.0",
+			},
+			driverName:         driver.Docker,
+			expectedKicVersion: "v0.0.51-1796120166-24158",
+			expectedISOVersion: "v1.39.0-1796120686-24158",
+			wantMismatch:       false,
+		},
+		{
+			name: "podman matching kicbase",
+			details: versionJSON{
+				KicbaseVersion:  "v0.0.51",
+				MinikubeVersion: "v1.38.0",
+			},
+			driverName:         driver.Podman,
+			expectedKicVersion: "v0.0.51",
+			expectedISOVersion: "v1.39.0",
+			wantMismatch:       false,
+		},
+		{
+			name: "docker mismatched kicbase",
+			details: versionJSON{
+				KicbaseVersion:  "v0.0.50",
+				MinikubeVersion: "v1.39.0",
+			},
+			driverName:         driver.Docker,
+			expectedKicVersion: "v0.0.51",
+			expectedISOVersion: "v1.39.0",
+			wantImageType:      "kicbase",
+			wantActual:         "v0.0.50",
+			wantExpected:       "v0.0.51",
+			wantMismatch:       true,
+		},
+		{
+			name: "docker missing kicbase_version skips warning",
+			details: versionJSON{
+				IsoVersion:      "v1.38.0",
+				MinikubeVersion: "v1.38.0",
+			},
+			driverName:         driver.Docker,
+			expectedKicVersion: "v0.0.51",
+			expectedISOVersion: "v1.39.0",
+			wantMismatch:       false,
+		},
+		{
+			name: "docker unset expected kicbase version skips warning",
+			details: versionJSON{
+				KicbaseVersion:  "v0.0.50",
+				MinikubeVersion: "v1.38.0",
+			},
+			driverName:         driver.Docker,
+			expectedKicVersion: "",
+			expectedISOVersion: "v1.39.0",
+			wantMismatch:       false,
+		},
+		{
+			name: "vm matching iso with different minikube_version",
+			details: versionJSON{
+				IsoVersion:      "v1.39.0-1796120686-24158",
+				KicbaseVersion:  "v0.0.50",
+				MinikubeVersion: "v1.38.0",
+			},
+			driverName:         driver.KVM2,
+			expectedKicVersion: "v0.0.51",
+			expectedISOVersion: "v1.39.0-1796120686-24158",
+			wantMismatch:       false,
+		},
+		{
+			name: "vm mismatched iso",
+			details: versionJSON{
+				IsoVersion:      "v1.38.0",
+				MinikubeVersion: "v1.39.0",
+			},
+			driverName:         driver.QEMU2,
+			expectedKicVersion: "v0.0.51",
+			expectedISOVersion: "v1.39.0-1796120686-24158",
+			wantImageType:      "ISO",
+			wantActual:         "v1.38.0",
+			wantExpected:       "v1.39.0-1796120686-24158",
+			wantMismatch:       true,
+		},
+		{
+			name: "vm missing iso_version skips warning",
+			details: versionJSON{
+				KicbaseVersion:  "v0.0.50",
+				MinikubeVersion: "v1.38.0",
+			},
+			driverName:         driver.VFKit,
+			expectedKicVersion: "v0.0.51",
+			expectedISOVersion: "v1.39.0",
+			wantMismatch:       false,
+		},
+		{
+			name: "vm unset expected iso version v0.0.0-unset skips warning",
+			details: versionJSON{
+				IsoVersion:      "v1.38.0",
+				MinikubeVersion: "v1.38.0",
+			},
+			driverName:         driver.KVM2,
+			expectedKicVersion: "v0.0.51",
+			expectedISOVersion: unsetImageVersion,
+			wantMismatch:       false,
+		},
+		{
+			name: "vm empty expected iso version skips warning",
+			details: versionJSON{
+				IsoVersion:      "v1.38.0",
+				MinikubeVersion: "v1.38.0",
+			},
+			driverName:         driver.KVM2,
+			expectedKicVersion: "v0.0.51",
+			expectedISOVersion: "",
+			wantMismatch:       false,
+		},
+		{
+			name: "none driver skipped",
+			details: versionJSON{
+				IsoVersion:     "v1.0.0",
+				KicbaseVersion: "v0.0.1",
+			},
+			driverName:         driver.None,
+			expectedKicVersion: "v0.0.51",
+			expectedISOVersion: "v1.39.0",
+			wantMismatch:       false,
+		},
+		{
+			name: "ssh driver skipped",
+			details: versionJSON{
+				IsoVersion:     "v1.0.0",
+				KicbaseVersion: "v0.0.1",
+			},
+			driverName:         driver.SSH,
+			expectedKicVersion: "v0.0.51",
+			expectedISOVersion: "v1.39.0",
+			wantMismatch:       false,
+		},
 	}
 
 	for _, tc := range tests {
-		got := imageMatchesBinaryVersion(tc.imageVersion, tc.binaryVersion)
-		if got != tc.versionMatch {
-			t.Errorf("imageMatchesBinaryVersion(%s, %s) = %t; want = %t", tc.imageVersion, tc.binaryVersion, got, tc.versionMatch)
+		t.Run(tc.name, func(t *testing.T) {
+			imageType, actual, expected, mismatch := builtImageVersionMismatch(tc.details, tc.driverName, tc.expectedKicVersion, tc.expectedISOVersion)
+			if mismatch != tc.wantMismatch || imageType != tc.wantImageType || actual != tc.wantActual || expected != tc.wantExpected {
+				t.Errorf("builtImageVersionMismatch(%+v, %q, %q, %q) = (%q, %q, %q, %t); want (%q, %q, %q, %t)",
+					tc.details, tc.driverName, tc.expectedKicVersion, tc.expectedISOVersion,
+					imageType, actual, expected, mismatch,
+					tc.wantImageType, tc.wantActual, tc.wantExpected, tc.wantMismatch)
+			}
+		})
+	}
+}
+
+func TestValidateBuiltImageVersion(t *testing.T) {
+	const testISOVersion = "v1.39.0-test"
+	const mismatchedVersionJSON = `{"kicbase_version": "v0.0.1-old", "iso_version": "v0.0.1-old-iso", "minikube_version": "v0.0.1-old"}`
+
+	resetViper := func() {
+		viper.Reset()
+		viper.SetEnvPrefix(minikubeEnvPrefix)
+		viper.SetEnvKeyReplacer(strings.NewReplacer("-", "_"))
+		viper.AutomaticEnv()
+		viper.SetDefault(kicBaseImage, kic.BaseImage)
+		if err := viper.BindPFlags(startCmd.Flags()); err != nil {
+			t.Fatalf("failed to bind startCmd flags: %v", err)
 		}
+	}
+
+	newCmdWithFlags := func(flagName, flagVal string) *cobra.Command {
+		c := &cobra.Command{}
+		c.Flags().String(kicBaseImage, "", "")
+		c.Flags().StringSlice(isoURL, nil, "")
+		if flagName != "" {
+			if err := c.Flags().Set(flagName, flagVal); err != nil {
+				t.Fatalf("failed to set flag %s: %v", flagName, err)
+			}
+		}
+		return c
+	}
+
+	origGetExpectedISO := getExpectedISOVersion
+	t.Cleanup(func() {
+		getExpectedISOVersion = origGetExpectedISO
+		out.SetErrFile(os.Stderr)
+		resetViper()
+	})
+
+	cases := []struct {
+		name               string
+		driverName         string
+		nilCmd             bool
+		flagName           string
+		flagVal            string
+		envKey             string
+		envVal             string
+		viperKey           string
+		viperVal           any
+		expectedISOVersion string
+		versionJSON        string
+		hasFile            bool
+		wantContain        []string
+		wantEmpty          bool
+	}{
+		{
+			name:               "docker matching kicbase version emits no warning",
+			driverName:         driver.Docker,
+			expectedISOVersion: testISOVersion,
+			versionJSON:        fmt.Sprintf(`{"kicbase_version": %q, "minikube_version": "v0.0.1-old"}`, kic.Version),
+			hasFile:            true,
+			wantEmpty:          true,
+		},
+		{
+			name:               "docker mismatched kicbase version emits warning",
+			driverName:         driver.Docker,
+			expectedISOVersion: testISOVersion,
+			versionJSON:        `{"kicbase_version": "v0.0.1-old", "minikube_version": "v1.39.0"}`,
+			hasFile:            true,
+			wantContain:        []string{"kicbase", "v0.0.1-old", kic.Version},
+		},
+		{
+			name:               "docker empty kicbase_version emits no warning",
+			driverName:         driver.Docker,
+			expectedISOVersion: testISOVersion,
+			versionJSON:        `{"minikube_version": "v0.0.1-old"}`,
+			hasFile:            true,
+			wantEmpty:          true,
+		},
+		{
+			name:               "docker with custom --base-image skips check",
+			driverName:         driver.Docker,
+			flagName:           kicBaseImage,
+			flagVal:            "local/kicbase:custom",
+			expectedISOVersion: testISOVersion,
+			versionJSON:        mismatchedVersionJSON,
+			hasFile:            true,
+			wantEmpty:          true,
+		},
+		{
+			name:               "docker with MINIKUBE_BASE_IMAGE env skips check",
+			driverName:         driver.Docker,
+			nilCmd:             true,
+			envKey:             "MINIKUBE_BASE_IMAGE",
+			envVal:             "local/kicbase:env-custom",
+			expectedISOVersion: testISOVersion,
+			versionJSON:        mismatchedVersionJSON,
+			hasFile:            true,
+			wantEmpty:          true,
+		},
+		{
+			name:               "docker with viper config base-image skips check",
+			driverName:         driver.Docker,
+			nilCmd:             true,
+			viperKey:           kicBaseImage,
+			viperVal:           "local/kicbase:cfg-custom",
+			expectedISOVersion: testISOVersion,
+			versionJSON:        mismatchedVersionJSON,
+			hasFile:            true,
+			wantEmpty:          true,
+		},
+		{
+			name:               "vm matching iso version emits no warning",
+			driverName:         driver.KVM2,
+			expectedISOVersion: testISOVersion,
+			versionJSON:        fmt.Sprintf(`{"iso_version": %q, "minikube_version": "v0.0.1-old"}`, testISOVersion),
+			hasFile:            true,
+			wantEmpty:          true,
+		},
+		{
+			name:               "vm mismatched iso version emits warning",
+			driverName:         driver.KVM2,
+			expectedISOVersion: testISOVersion,
+			versionJSON:        `{"iso_version": "v0.0.1-old-iso", "minikube_version": "v1.39.0"}`,
+			hasFile:            true,
+			wantContain:        []string{"ISO", "v0.0.1-old-iso", testISOVersion},
+		},
+		{
+			name:               "vm unset expected iso version skips check",
+			driverName:         driver.KVM2,
+			expectedISOVersion: unsetImageVersion,
+			versionJSON:        mismatchedVersionJSON,
+			hasFile:            true,
+			wantEmpty:          true,
+		},
+		{
+			name:               "vm empty iso_version emits no warning",
+			driverName:         driver.KVM2,
+			expectedISOVersion: testISOVersion,
+			versionJSON:        `{"minikube_version": "v0.0.1-old"}`,
+			hasFile:            true,
+			wantEmpty:          true,
+		},
+		{
+			name:               "vm with custom --iso-url skips check",
+			driverName:         driver.KVM2,
+			flagName:           isoURL,
+			flagVal:            "https://example.com/custom.iso",
+			expectedISOVersion: testISOVersion,
+			versionJSON:        mismatchedVersionJSON,
+			hasFile:            true,
+			wantEmpty:          true,
+		},
+		{
+			name:               "vm with MINIKUBE_ISO_URL env skips check",
+			driverName:         driver.KVM2,
+			nilCmd:             true,
+			envKey:             "MINIKUBE_ISO_URL",
+			envVal:             "https://example.com/env-custom.iso",
+			expectedISOVersion: testISOVersion,
+			versionJSON:        mismatchedVersionJSON,
+			hasFile:            true,
+			wantEmpty:          true,
+		},
+		{
+			name:               "vm with viper config iso-url skips check",
+			driverName:         driver.KVM2,
+			nilCmd:             true,
+			viperKey:           isoURL,
+			viperVal:           []string{"https://example.com/cfg-custom.iso"},
+			expectedISOVersion: testISOVersion,
+			versionJSON:        mismatchedVersionJSON,
+			hasFile:            true,
+			wantEmpty:          true,
+		},
+		{
+			name:               "none driver skips check",
+			driverName:         driver.None,
+			expectedISOVersion: testISOVersion,
+			versionJSON:        mismatchedVersionJSON,
+			hasFile:            true,
+			wantEmpty:          true,
+		},
+		{
+			name:               "ssh driver skips check",
+			driverName:         driver.SSH,
+			expectedISOVersion: testISOVersion,
+			versionJSON:        mismatchedVersionJSON,
+			hasFile:            true,
+			wantEmpty:          true,
+		},
+		{
+			name:               "missing version.json emits no user warning",
+			driverName:         driver.Docker,
+			expectedISOVersion: testISOVersion,
+			hasFile:            false,
+			wantEmpty:          true,
+		},
+		{
+			name:               "invalid version.json emits parse warning",
+			driverName:         driver.Docker,
+			expectedISOVersion: testISOVersion,
+			versionJSON:        `{not-json`,
+			hasFile:            true,
+			wantContain:        []string{"Unable to parse version.json"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resetViper()
+			if tc.envKey != "" {
+				t.Setenv(tc.envKey, tc.envVal)
+			}
+			if tc.viperKey != "" {
+				viper.Set(tc.viperKey, tc.viperVal)
+			}
+			getExpectedISOVersion = func() string { return tc.expectedISOVersion }
+
+			errBuf := tests.NewFakeFile()
+			out.SetErrFile(errBuf)
+
+			runner := command.NewFakeCommandRunner()
+			if tc.hasFile {
+				runner.SetCommandToOutput(map[string]string{
+					"cat /version.json": tc.versionJSON,
+				})
+			}
+
+			var cmd *cobra.Command
+			if !tc.nilCmd {
+				cmd = newCmdWithFlags(tc.flagName, tc.flagVal)
+			}
+			validateBuiltImageVersion(cmd, runner, tc.driverName)
+
+			got := errBuf.String()
+			if tc.wantEmpty && got != "" {
+				t.Errorf("expected no warning, got: %q", got)
+			}
+			for _, sub := range tc.wantContain {
+				if !strings.Contains(got, sub) {
+					t.Errorf("expected warning to contain %q, got: %q", sub, got)
+				}
+			}
+		})
 	}
 }
 
