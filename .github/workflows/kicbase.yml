@@ -51,7 +51,7 @@ jobs:
           contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
         )
       )
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     concurrency:
       group: pr-${{ inputs.pr_number || github.event.issue.number }}-write
       cancel-in-progress: false
@@ -195,7 +195,7 @@ jobs:
 
   build:
     needs: start
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     # Only a request that passed start can enter the cancelling group.
     concurrency:
       group: ${{ github.workflow }}-pr-${{ needs.start.outputs.pr_number }}
@@ -289,7 +289,7 @@ jobs:
     permissions:
       contents: write
       statuses: read
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     concurrency:
       group: pr-${{ needs.start.outputs.pr_number }}-write
       cancel-in-progress: false
@@ -380,7 +380,7 @@ jobs:
     permissions:
       statuses: write
       pull-requests: write
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     concurrency:
       group: pr-${{ needs.start.outputs.pr_number }}-write
       cancel-in-progress: false
