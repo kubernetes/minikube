@@ -86,7 +86,7 @@ func TestListProfiles(t *testing.T) {
 func TestListProfilesWithInvalidKubeconfig(t *testing.T) {
 	miniDir, err := filepath.Abs("./testdata/profile/.minikube")
 	if err != nil {
-		t.Errorf("error getting dir path for ./testdata/.minikube : %v", err)
+		t.Fatalf("error getting dir path for ./testdata/profile/.minikube: %v", err)
 	}
 
 	tmpDir := t.TempDir()
