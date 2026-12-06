@@ -12,12 +12,18 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Bump these on release - and please check ISO_VERSION for correctness.
-VERSION_MAJOR ?= 1
-VERSION_MINOR ?= 39
-VERSION_BUILD ?= 0
-RAW_VERSION=$(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_BUILD)
-VERSION ?= v$(RAW_VERSION)
+# Derive default version from the latest git tag, falling back to v0.0.0-unset
+# when git tags are unavailable (e.g. shallow clones or source tarballs).
+ifeq ($(strip $(VERSION)),)
+override VERSION := $(or \
+	$(shell git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null),\
+	v0.0.0-unset)
+endif
+RAW_VERSION := $(patsubst v%,%,$(strip $(VERSION)))
+override VERSION := v$(RAW_VERSION)
+override VERSION_MAJOR := $(word 1,$(subst ., ,$(RAW_VERSION)))
+override VERSION_MINOR := $(word 2,$(subst ., ,$(RAW_VERSION)))
+override VERSION_BUILD := $(if $(word 3,$(subst ., ,$(RAW_VERSION))),$(patsubst $(VERSION_MAJOR).$(VERSION_MINOR).%,%,$(RAW_VERSION)),0)
 
 KUBERNETES_VERSION ?= $(shell grep -E "DefaultKubernetesVersion =" pkg/minikube/constants/constants.go | cut -d \" -f2)
 KIC_VERSION ?= $(shell grep -E "Version =" pkg/drivers/kic/types.go | cut -d \" -f2)
@@ -168,7 +174,7 @@ endef
 
 # $(call DOCKER, image, command)
 define DOCKER
-	docker run --rm -e GOCACHE=/app/.cache -e GOPATH=/go -e GOMODCACHE=/app/.modcache -e IN_DOCKER=1 --user $(shell id -u):$(shell id -g) -w /app -v $(PWD):/app:Z -v $(GOPATH):/go:Z --init $(1) /bin/bash -c '$(2)'
+	docker run --rm -e GOCACHE=/app/.cache -e GOPATH=/go -e GOMODCACHE=/app/.modcache -e IN_DOCKER=1 -e VERSION="$(VERSION)" --user $(shell id -u):$(shell id -g) -w /app -v $(PWD):/app:Z -v $(GOPATH):/go:Z --init $(1) /bin/bash -c '$(2)'
 endef
 
 ifeq ($(BUILD_IN_DOCKER),y)
@@ -319,7 +325,7 @@ ifeq ($(IN_DOCKER),1)
 else
 	docker run --rm --workdir /mnt --volume $(CURDIR):/mnt:Z $(ISO_DOCKER_EXTRA_ARGS) \
 		--volume buildroot-cache:/var/cache/buildroot --volume /tmp \
-		--user $(shell id -u):$(shell id -g) --env HOME=/tmp --env IN_DOCKER=1 \
+		--user $(shell id -u):$(shell id -g) --env HOME=/tmp --env IN_DOCKER=1 --env VERSION="$(VERSION)" \
 		$(ISO_BUILD_IMAGE) /bin/bash -lc '/usr/bin/make minikube-iso-$*'
 endif
 

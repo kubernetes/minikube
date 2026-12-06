@@ -27,18 +27,43 @@ import (
 	"k8s.io/minikube/pkg/version"
 )
 
+const (
+	githubReleasesBaseURL = "https://github.com/kubernetes/minikube/releases"
+	gcsReleasesBaseURL    = "https://storage.googleapis.com/minikube/releases"
+)
+
 // licensesTarballURL returns the URL for the licenses tarball,
 // with a fallback to Google Cloud Storage.
 func licensesTarballURL() string {
-	githubURL := fmt.Sprintf("https://github.com/kubernetes/minikube/releases/download/%s/licenses.tar.gz", version.GetVersion())
-	gcsURL := fmt.Sprintf("https://storage.googleapis.com/minikube/releases/%s/licenses.tar.gz", version.GetVersion())
+	return licensesTarballURLForVersion(version.GetVersion(), http.DefaultClient, githubReleasesBaseURL)
+}
+
+func licensesTarballURLForVersion(ver string, client *http.Client, githubBaseURL string) string {
+	var githubURL, gcsURL string
+	// When version is unset (e.g. shallow CI clones or local `go build`), fetch the latest release's licenses.
+	if ver == "" || ver == version.UnsetVersion {
+		githubURL = fmt.Sprintf("%s/latest/download/licenses.tar.gz", githubBaseURL)
+		gcsURL = fmt.Sprintf("%s/latest/licenses.tar.gz", gcsReleasesBaseURL)
+	} else {
+		githubURL = fmt.Sprintf("%s/download/%s/licenses.tar.gz", githubBaseURL, ver)
+		gcsURL = fmt.Sprintf("%s/%s/licenses.tar.gz", gcsReleasesBaseURL, ver)
+	}
 
 	// Try GitHub first. (check if the URL is reachable without downloading the file)
-	resp, err := http.Head(githubURL)
-	if err == nil && resp.StatusCode == http.StatusOK {
-		return githubURL
+	resp, err := client.Head(githubURL)
+	if err == nil {
+		defer func() {
+			if closeErr := resp.Body.Close(); closeErr != nil {
+				klog.Warningf("Failed to close response body: %v", closeErr)
+			}
+		}()
+		if resp.StatusCode == http.StatusOK {
+			return githubURL
+		}
+		klog.Warningf("Failed to find licenses on GitHub (HTTP %d), falling back to Google Cloud Storage", resp.StatusCode)
+	} else {
+		klog.Warningf("Failed to find licenses on GitHub (%s), falling back to Google Cloud Storage", err)
 	}
-	klog.Warningf("Failed to find licenses on GitHub (%s), falling back to Google Cloud Storage", err)
 
 	// Fallback to Google Cloud Storage.
 	return gcsURL
