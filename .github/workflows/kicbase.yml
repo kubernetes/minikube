@@ -207,7 +207,6 @@ jobs:
       image_ref: ${{ needs.start.outputs.image_ref }}
       kic_version: ${{ steps.tag.outputs.kic_version }}
       head_sha: ${{ needs.start.outputs.head_sha }}
-      digest: ${{ steps.build.outputs.digest }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
@@ -255,6 +254,48 @@ jobs:
           echo "${KIC_VARS}" >> "$GITHUB_OUTPUT"
           echo "KIC vars: ${KIC_VARS}"
 
+      - name: Build kicbase image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: deploy/kicbase
+          file: deploy/kicbase/Dockerfile
+          platforms: ${{ env.PLATFORMS }}
+          outputs: type=oci,dest=${{ runner.temp }}/kicbase.tar
+          tags: "${{ needs.start.outputs.image_ref }}:${{ steps.tag.outputs.kic_version }}"
+          build-args: |
+            VERSION_JSON=${{ steps.prep.outputs.version_json }}
+            COMMIT_SHA=${{ steps.prep.outputs.commit_sha }}
+
+      - name: Upload kicbase image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: ${{ runner.temp }}/kicbase.tar
+          archive: false
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  push:
+    needs: [start, build]
+    runs-on: ubuntu-latest
+    permissions: {}
+    concurrency:
+      group: pr-${{ needs.start.outputs.pr_number }}-push-kicbase
+      cancel-in-progress: true
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - name: Download kicbase image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: kicbase.tar
+          path: ${{ runner.temp }}
+
+      - name: Install Skopeo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y skopeo
+
       - name: Log in to container registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -262,21 +303,19 @@ jobs:
           username: ${{ secrets.REGISTRY_USER }}
           password: ${{ secrets.REGISTRY_PASSWORD }}
 
-      - name: Build and push kicbase image
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: deploy/kicbase
-          file: deploy/kicbase/Dockerfile
-          platforms: ${{ env.PLATFORMS }}
-          push: true
-          tags: "${{ needs.start.outputs.image_ref }}:${{ steps.tag.outputs.kic_version }}"
-          build-args: |
-            VERSION_JSON=${{ steps.prep.outputs.version_json }}
-            COMMIT_SHA=${{ steps.prep.outputs.commit_sha }}
+      - name: Push kicbase image
+        id: publish
+        env:
+          IMAGE_REF: ${{ needs.start.outputs.image_ref }}
+          KIC_VERSION: ${{ needs.build.outputs.kic_version }}
+        run: |
+          skopeo copy --all --digestfile "${RUNNER_TEMP}/kicbase.digest" \
+            --dest-authfile "${DOCKER_CONFIG:-$HOME/.docker}/config.json" \
+            "oci-archive:${RUNNER_TEMP}/kicbase.tar" "docker://${IMAGE_REF}:${KIC_VERSION}"
+          echo "digest=$(<"${RUNNER_TEMP}/kicbase.digest")" >> "$GITHUB_OUTPUT"
 
   update:
-    needs: [start, build]
+    needs: [start, build, push]
     outputs:
       status_owned: ${{ steps.ownership.outputs.valid }}
       update_head_sha: ${{ steps.push.outputs.head_sha }}
@@ -337,7 +376,7 @@ jobs:
         env:
           IMAGE_REF: ${{ needs.build.outputs.image_ref }}
           KIC_VERSION: ${{ needs.build.outputs.kic_version }}
-          SHA: ${{ needs.build.outputs.digest }}
+          SHA: ${{ needs.push.outputs.digest }}
         run: |
           DIGEST="${SHA#sha256:}"
 
@@ -373,7 +412,7 @@ jobs:
           echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   finish:
-    needs: [start, build, update]
+    needs: [start, build, push, update]
     if: always() && needs.start.result == 'success' && needs.build.result != 'skipped'
     env:
       RUN_URL: ${{ needs.start.outputs.run_url }}
@@ -405,14 +444,17 @@ jobs:
           echo 'valid=true' >> "$GITHUB_OUTPUT"
 
       - name: Report build failure
-        if: steps.ownership.outputs.valid == 'true' && (needs.build.result == 'failure' || needs.build.result == 'cancelled')
+        if: |
+          steps.ownership.outputs.valid == 'true' &&
+          (needs.build.result == 'failure' || needs.build.result == 'cancelled' ||
+           needs.push.result == 'failure' || needs.push.result == 'cancelled')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Comments are posted as minikube-bot, like the Jenkins job did.
           BOT_TOKEN: ${{ secrets.MINIKUBE_BOT_PAT || secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ needs.start.outputs.pr_number }}
           HEAD_SHA: ${{ needs.start.outputs.head_sha }}
-          JOB_STATUS: ${{ needs.build.result }}
+          JOB_STATUS: ${{ needs.build.result == 'success' && needs.push.result || needs.build.result }}
         run: |
           PR_AUTHOR=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json author --jq '.author.login')
           if [ "${JOB_STATUS}" = "cancelled" ]; then
@@ -443,7 +485,7 @@ jobs:
           HEAD_SHA: ${{ needs.build.outputs.head_sha }}
           IMAGE_REF: ${{ needs.build.outputs.image_ref }}
           KIC_VERSION: ${{ needs.build.outputs.kic_version }}
-          SHA: ${{ needs.build.outputs.digest }}
+          SHA: ${{ needs.push.outputs.digest }}
           UPDATE_HEAD_SHA: ${{ needs.update.outputs.update_head_sha }}
         run: |
           for STATUS_SHA in "${HEAD_SHA}" "${UPDATE_HEAD_SHA}"; do
@@ -470,7 +512,7 @@ jobs:
           HEAD_SHA: ${{ needs.build.outputs.head_sha }}
           IMAGE_REF: ${{ needs.build.outputs.image_ref }}
           KIC_VERSION: ${{ needs.build.outputs.kic_version }}
-          SHA: ${{ needs.build.outputs.digest }}
+          SHA: ${{ needs.push.outputs.digest }}
           JOB_STATUS: ${{ needs.update.result == 'success' && steps.report-success.outcome || needs.update.result }}
         run: |
           DIGEST="${SHA#sha256:}"
