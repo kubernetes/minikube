@@ -33,6 +33,12 @@ type MiniTestRunner interface {
 	SyncToHost(src string, dst string, excludedPattern []string) error
 }
 
+// MiniTestSSHHost is implemented by deployers that provide a VM reachable with ssh
+type MiniTestSSHHost interface {
+	// SSHHost returns the IP address, user and private key path to ssh to the VM
+	SSHHost() (string, string, string)
+}
+
 type MiniTestTester interface {
 	// Run should run the actual tests
 	Run(MiniTestRunner) error

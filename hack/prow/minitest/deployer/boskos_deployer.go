@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -52,6 +53,8 @@ type MiniTestBosKosDeployer struct {
 	firewallRuleName string
 	instanceName     string
 	sshAddr          string
+	sshIP            string
+	sshKeyPath       string
 
 	boskosClient *client.Client
 	// this channel serves as a signal channel for the hearbeat goroutine
@@ -328,7 +331,22 @@ func (m *MiniTestBosKosDeployer) gcpSSHSetUp() error {
 	}
 	m.sshAddr = fmt.Sprintf("%s.%s.%s", m.instanceName, m.config.GCPZone, m.gcpProject)
 
+	// the ssh driver runs in the test pod and needs the VM external IP and the private key
+	out, err := exec.CommandContext(m.ctx, "gcloud", "--project="+m.gcpProject, "compute", "instances", "describe", m.instanceName,
+		"--zone="+m.config.GCPZone, "--format=get(networkInterfaces[0].accessConfigs[0].natIP)").Output()
+	if err != nil {
+		// only the ssh tester needs the IP, don't fail the other jobs
+		klog.Warningf("failed to get the external IP of %s: %v", m.instanceName, err)
+	}
+	m.sshIP = strings.TrimSpace(string(out))
+	m.sshKeyPath = filepath.Join(home, ".ssh/google_compute_engine")
+
 	return nil
+}
+
+// SSHHost returns the IP address, user and private key path to ssh to the VM
+func (m *MiniTestBosKosDeployer) SSHHost() (string, string, string) {
+	return m.sshIP, m.remoteUserName, m.sshKeyPath
 }
 
 func (m *MiniTestBosKosDeployer) executeLocalGloudCommand(args ...string) error {
