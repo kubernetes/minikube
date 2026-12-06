@@ -277,7 +277,9 @@ jobs:
 
   update:
     needs: [start, build]
-    if: always() && needs.start.result == 'success' && needs.build.result != 'skipped'
+    outputs:
+      status_owned: ${{ steps.ownership.outputs.valid }}
+      update_head_sha: ${{ steps.push.outputs.head_sha }}
     # Use the URL that posted pending, even when only this job is rerun.
     env:
       RUN_URL: ${{ needs.start.outputs.run_url }}
@@ -286,6 +288,96 @@ jobs:
     # pushes with MINIKUBE_BOT_PAT instead.
     permissions:
       contents: write
+      statuses: read
+    runs-on: ubuntu-22.04
+    concurrency:
+      group: pr-${{ needs.start.outputs.pr_number }}-write
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - name: Check kicbase status ownership
+        id: ownership
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ needs.start.outputs.head_sha }}
+        run: |
+          # The combined status contains only the latest status for each context.
+          if ! STATUS_TARGET_URL=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/status?per_page=100" \
+            --jq '.statuses[] | select(.context == env.STATUS_CONTEXT) | .target_url // empty'); then
+            echo "::error::Failed to fetch the kicbase commit status."
+            exit 1
+          fi
+          if [ -z "${RUN_URL}" ] || [ "${STATUS_TARGET_URL}" != "${RUN_URL}" ]; then
+            echo "::warning::This run no longer owns the kicbase commit status; skipping updates and reporting."
+            exit 0
+          fi
+          echo 'valid=true' >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository
+        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout PR branch
+        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ needs.build.outputs.pr_number }}
+          EXPECTED_SHA: ${{ needs.build.outputs.head_sha }}
+        run: |
+          gh pr checkout "${PR_NUMBER}"
+          if [ "$(git rev-parse HEAD)" != "${EXPECTED_SHA}" ]; then
+            echo "::error::PR HEAD ($(git rev-parse HEAD)) changed during build (expected ${EXPECTED_SHA})" && exit 1
+          fi
+
+      - name: Update PR with new kicbase image
+        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
+        env:
+          IMAGE_REF: ${{ needs.build.outputs.image_ref }}
+          KIC_VERSION: ${{ needs.build.outputs.kic_version }}
+          SHA: ${{ needs.build.outputs.digest }}
+        run: |
+          DIGEST="${SHA#sha256:}"
+
+          sed -i "s|Version = .*|Version = \"${KIC_VERSION}\"|;s|baseImageSHA = .*|baseImageSHA = \"${DIGEST}\"|;s|gcrRepo = .*|gcrRepo = \"${IMAGE_REF}\"|;s|dockerhubRepo = .*|dockerhubRepo = \"${IMAGE_REF}\"|" pkg/drivers/kic/types.go
+
+          docker run --rm -t --platform linux/amd64 --entrypoint dpkg "${IMAGE_REF}:${KIC_VERSION}" -l --no-pager > hack/kicbase_version/os-package-list.txt
+
+      - name: Commit and push updated kicbase reference
+        id: push
+        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
+        env:
+          # Non-empty fallback: gh treats an empty GH_TOKEN as unset and
+          # would otherwise fall back to GITHUB_TOKEN.
+          MINIKUBE_BOT_PAT: ${{ secrets.MINIKUBE_BOT_PAT || 'missing minikube bot pat' }}
+          # Deliberately not named GITHUB_TOKEN: gh falls back to it when
+          # GH_TOKEN is empty.
+          FORK_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KIC_VERSION: ${{ needs.build.outputs.kic_version }}
+        run: |
+          # Select by repository, not by whether the secret happens to be set.
+          # MINIKUBE_BOT_PAT exists only in kubernetes/minikube; a fork has no
+          # bot PAT and uses its own GITHUB_TOKEN for its own PR branch.
+          if [ "${GITHUB_REPOSITORY}" = "kubernetes/minikube" ]; then
+            export GH_TOKEN="${MINIKUBE_BOT_PAT}"
+          else
+            export GH_TOKEN="${FORK_GITHUB_TOKEN}"
+          fi
+          gh auth setup-git
+          git config user.name "minikube-bot"
+          git config user.email "20374350+minikube-bot@users.noreply.github.com"
+          git commit -am "Updating kicbase image to ${KIC_VERSION}"
+          git push
+          echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  finish:
+    needs: [start, build, update]
+    if: always() && needs.start.result == 'success' && needs.build.result != 'skipped'
+    env:
+      RUN_URL: ${{ needs.start.outputs.run_url }}
+    permissions:
       statuses: write
       pull-requests: write
     runs-on: ubuntu-22.04
@@ -337,68 +429,12 @@ jobs:
 
           Build logs: ${RUN_URL}"
 
-      - name: Checkout repository
-        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Checkout PR branch
-        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ needs.build.outputs.pr_number }}
-          EXPECTED_SHA: ${{ needs.build.outputs.head_sha }}
-        run: |
-          gh pr checkout "${PR_NUMBER}"
-          if [ "$(git rev-parse HEAD)" != "${EXPECTED_SHA}" ]; then
-            echo "::error::PR HEAD ($(git rev-parse HEAD)) changed during build (expected ${EXPECTED_SHA})" && exit 1
-          fi
-
-      - name: Update PR with new kicbase image
-        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
-        env:
-          IMAGE_REF: ${{ needs.build.outputs.image_ref }}
-          KIC_VERSION: ${{ needs.build.outputs.kic_version }}
-          SHA: ${{ needs.build.outputs.digest }}
-        run: |
-          DIGEST="${SHA#sha256:}"
-
-          sed -i "s|Version = .*|Version = \"${KIC_VERSION}\"|;s|baseImageSHA = .*|baseImageSHA = \"${DIGEST}\"|;s|gcrRepo = .*|gcrRepo = \"${IMAGE_REF}\"|;s|dockerhubRepo = .*|dockerhubRepo = \"${IMAGE_REF}\"|" pkg/drivers/kic/types.go
-
-          docker run --rm -t --platform linux/amd64 --entrypoint dpkg "${IMAGE_REF}:${KIC_VERSION}" -l --no-pager > hack/kicbase_version/os-package-list.txt
-
-      - name: Commit and push updated kicbase reference
-        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
-        env:
-          # Non-empty fallback: gh treats an empty GH_TOKEN as unset and
-          # would otherwise fall back to GITHUB_TOKEN.
-          MINIKUBE_BOT_PAT: ${{ secrets.MINIKUBE_BOT_PAT || 'missing minikube bot pat' }}
-          # Deliberately not named GITHUB_TOKEN: gh falls back to it when
-          # GH_TOKEN is empty.
-          FORK_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          KIC_VERSION: ${{ needs.build.outputs.kic_version }}
-        run: |
-          # Select by repository, not by whether the secret happens to be set.
-          # MINIKUBE_BOT_PAT exists only in kubernetes/minikube; a fork has no
-          # bot PAT and uses its own GITHUB_TOKEN for its own PR branch.
-          if [ "${GITHUB_REPOSITORY}" = "kubernetes/minikube" ]; then
-            export GH_TOKEN="${MINIKUBE_BOT_PAT}"
-          else
-            export GH_TOKEN="${FORK_GITHUB_TOKEN}"
-          fi
-          gh auth setup-git
-          git config user.name "minikube-bot"
-          git config user.email "20374350+minikube-bot@users.noreply.github.com"
-          git commit -am "Updating kicbase image to ${KIC_VERSION}"
-          git push
-
       # The PR checks list only shows statuses of the head commit, and the commit pushed above is
       # the new head. Report success on it as well as on the commit that was built, otherwise the
       # success status disappears from the PR the moment the bot pushes.
       - name: Report success
-        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
+        id: report-success
+        if: steps.ownership.outputs.valid == 'true' && needs.update.result == 'success' && needs.update.outputs.update_head_sha != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Comments are posted as minikube-bot, like the Jenkins job did.
@@ -408,20 +444,24 @@ jobs:
           IMAGE_REF: ${{ needs.build.outputs.image_ref }}
           KIC_VERSION: ${{ needs.build.outputs.kic_version }}
           SHA: ${{ needs.build.outputs.digest }}
+          UPDATE_HEAD_SHA: ${{ needs.update.outputs.update_head_sha }}
         run: |
-          for STATUS_SHA in "${HEAD_SHA}" "$(git rev-parse HEAD)"; do
+          for STATUS_SHA in "${HEAD_SHA}" "${UPDATE_HEAD_SHA}"; do
             gh api --silent -X POST "repos/${GITHUB_REPOSITORY}/statuses/${STATUS_SHA}" \
               -f state=success -f context="${STATUS_CONTEXT}" -f target_url="${RUN_URL}" \
               -f description="Built ${IMAGE_REF}:${KIC_VERSION} and updated the PR"
           done
-          PR_AUTHOR=$(gh pr view "${PR_NUMBER}" --json author --jq '.author.login')
-          GH_TOKEN="${BOT_TOKEN}" gh pr comment "${PR_NUMBER}" --body "Hi @${PR_AUTHOR}, we have updated your PR with the reference to the newly built kicbase image \`${IMAGE_REF}:${KIC_VERSION}\` (\`${SHA}\`).
+          PR_AUTHOR=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json author --jq '.author.login')
+          GH_TOKEN="${BOT_TOKEN}" gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "Hi @${PR_AUTHOR}, we have updated your PR with the reference to the newly built kicbase image \`${IMAGE_REF}:${KIC_VERSION}\` (\`${SHA}\`).
           Pull the changes locally if you want to test with them or update your PR further.
 
           Build logs: ${RUN_URL}"
 
       - name: Report update failure
-        if: (failure() || cancelled()) && steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
+        if: |
+          always() && steps.ownership.outputs.valid == 'true' && needs.update.outputs.status_owned == 'true' &&
+          (needs.update.result == 'failure' || needs.update.result == 'cancelled' ||
+           steps.report-success.outcome == 'failure' || steps.report-success.outcome == 'cancelled')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Comments are posted as minikube-bot, like the Jenkins job did.
@@ -431,10 +471,10 @@ jobs:
           IMAGE_REF: ${{ needs.build.outputs.image_ref }}
           KIC_VERSION: ${{ needs.build.outputs.kic_version }}
           SHA: ${{ needs.build.outputs.digest }}
-          JOB_STATUS: ${{ job.status }}
+          JOB_STATUS: ${{ needs.update.result == 'success' && steps.report-success.outcome || needs.update.result }}
         run: |
           DIGEST="${SHA#sha256:}"
-          PR_AUTHOR=$(gh pr view "${PR_NUMBER}" --json author --jq '.author.login')
+          PR_AUTHOR=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json author --jq '.author.login')
           if [ "${JOB_STATUS}" = "cancelled" ]; then
             BODY="Updating this PR with the newly built kicbase image \`${IMAGE_REF}:${KIC_VERSION}\` was cancelled, most likely by a newer \`ok-to-build-image\`."
           else
@@ -449,6 +489,6 @@ jobs:
               -f state=failure -f context="${STATUS_CONTEXT}" -f target_url="${RUN_URL}" \
               -f description="${DESCRIPTION:0:140}"
           fi
-          GH_TOKEN="${BOT_TOKEN}" gh pr comment "${PR_NUMBER}" --body "${BODY}
+          GH_TOKEN="${BOT_TOKEN}" gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "${BODY}
 
           Build logs: ${RUN_URL}"
