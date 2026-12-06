@@ -24,7 +24,6 @@ on:
 env:
   GOPROXY: https://proxy.golang.org
   GO_VERSION: '1.27.4'
-  PLATFORMS: "linux/amd64,linux/arm64,linux/ppc64le,linux/s390x"
   # Image parameters: <registry>/<repo>/<image>:<KIC_VERSION>. Blank
   # workflow_dispatch inputs fall back to vars.KICBASE_* and then to the static
   # defaults, which reproduce docker.io/kicbase/build.
@@ -211,11 +210,19 @@ jobs:
           Workflow logs: ${RUN_URL}"
 
   build:
+    name: build (${{ matrix.arch }})
     needs: start
-    runs-on: ubuntu-latest
-    # Only a request that passed start can enter the cancelling group.
+    strategy:
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-26.04}
+          - {arch: arm64, runner: ubuntu-26.04-arm}
+          - {arch: ppc64le, runner: ubuntu-26.04, qemu: true}
+          - {arch: s390x, runner: ubuntu-26.04, qemu: true}
+    runs-on: ${{ matrix.runner }}
+    # A newer approved run can supersede each architecture independently.
     concurrency:
-      group: ${{ github.workflow }}-pr-${{ needs.start.outputs.pr_number }}
+      group: pr-${{ needs.start.outputs.pr_number }}-build-kicbase-${{ matrix.arch }}
       cancel-in-progress: true
     permissions:
       contents: read
@@ -240,12 +247,17 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache: false
 
-      - name: Set up QEMU and Docker Buildx
+      - name: Set up QEMU
+        if: matrix.qemu
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: ${{ matrix.arch }}
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build auto-pause
-        run: ./hack/build_auto_pause.sh "${PLATFORMS}" "${GITHUB_WORKSPACE}/deploy/kicbase"
+        env:
+          PLATFORM: linux/${{ matrix.arch }}
+        run: ./hack/build_auto_pause.sh "${PLATFORM}" "${GITHUB_WORKSPACE}/deploy/kicbase"
 
       - name: Prepare build metadata
         id: prep
@@ -261,8 +273,9 @@ jobs:
         with:
           context: deploy/kicbase
           file: deploy/kicbase/Dockerfile
-          platforms: ${{ env.PLATFORMS }}
-          outputs: type=oci,dest=${{ runner.temp }}/kicbase.tar
+          platforms: linux/${{ matrix.arch }}
+          provenance: false
+          outputs: type=oci,dest=${{ runner.temp }}/kicbase-${{ matrix.arch }}.tar
           tags: "${{ needs.start.outputs.image_ref }}:${{ needs.start.outputs.kic_version }}"
           build-args: |
             VERSION_JSON=${{ steps.prep.outputs.version_json }}
@@ -271,7 +284,7 @@ jobs:
       - name: Upload kicbase image
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: ${{ runner.temp }}/kicbase.tar
+          path: ${{ runner.temp }}/kicbase-${{ matrix.arch }}.tar
           archive: false
           if-no-files-found: error
           overwrite: true
@@ -287,16 +300,22 @@ jobs:
     outputs:
       digest: ${{ steps.publish.outputs.digest }}
     steps:
-      - name: Download kicbase image
+      - name: Download kicbase images
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: kicbase.tar
-          path: ${{ runner.temp }}
+          pattern: kicbase-*.tar
+          path: ${{ runner.temp }}/kicbase-images
+          merge-multiple: true
 
       - name: Install Skopeo
         run: |
           sudo apt-get update
           sudo apt-get install -y skopeo
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: docker
 
       - name: Log in to container registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -305,16 +324,41 @@ jobs:
           username: ${{ secrets.REGISTRY_USER }}
           password: ${{ secrets.REGISTRY_PASSWORD }}
 
-      - name: Push kicbase image
+      - name: Publish kicbase image
         id: publish
         env:
           IMAGE_REF: ${{ needs.start.outputs.image_ref }}
           KIC_VERSION: ${{ needs.start.outputs.kic_version }}
         run: |
-          skopeo copy --all --digestfile "${RUNNER_TEMP}/kicbase.digest" \
-            --dest-authfile "${DOCKER_CONFIG:-$HOME/.docker}/config.json" \
-            "oci-archive:${RUNNER_TEMP}/kicbase.tar" "docker://${IMAGE_REF}:${KIC_VERSION}"
-          echo "digest=$(<"${RUNNER_TEMP}/kicbase.digest")" >> "$GITHUB_OUTPUT"
+          auth_file="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
+
+          if ! files=$(find "$RUNNER_TEMP/kicbase-images" -maxdepth 1 -type f -name 'kicbase-*.tar'); then
+            echo "::error::Could not list downloaded kicbase image archives."
+            exit 1
+          fi
+          if [ -z "$files" ]; then
+            echo "::error::No kicbase image archives were downloaded."
+            exit 1
+          fi
+          files=$(LC_ALL=C sort <<< "$files")
+
+          # Publish the build's kicbase-<arch>.tar artifacts by digest, without temporary tags.
+          image_refs=()
+          for file in $files; do
+            archive="oci-archive:$file"
+            digest=$(skopeo inspect --format '{{.Digest}}' "$archive")
+            skopeo copy --preserve-digests --dest-authfile "$auth_file" "$archive" "docker://$IMAGE_REF@$digest"
+            image_refs+=("$IMAGE_REF@$digest")
+          done
+
+          tag="$IMAGE_REF:$KIC_VERSION"
+
+          # Create the multi-arch index and push it to the registry under the final tag.
+          docker buildx imagetools create --tag "$tag" "${image_refs[@]}"
+
+          # Return the digest of the index as published by the registry.
+          digest=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$tag")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
   update:
     needs: [start, build, push]
