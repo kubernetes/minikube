@@ -193,7 +193,7 @@ jobs:
 
           Workflow logs: ${RUN_URL}"
 
-  build-kicbase:
+  build:
     needs: start
     runs-on: ubuntu-22.04
     # Only a request that passed start can enter the cancelling group.
@@ -275,9 +275,9 @@ jobs:
             VERSION_JSON=${{ steps.prep.outputs.version_json }}
             COMMIT_SHA=${{ steps.prep.outputs.commit_sha }}
 
-  update-pr:
-    needs: [start, build-kicbase]
-    if: always() && needs.start.result == 'success' && needs.build-kicbase.result != 'skipped'
+  update:
+    needs: [start, build]
+    if: always() && needs.start.result == 'success' && needs.build.result != 'skipped'
     # Use the URL that posted pending, even when only this job is rerun.
     env:
       RUN_URL: ${{ needs.start.outputs.run_url }}
@@ -313,14 +313,14 @@ jobs:
           echo 'valid=true' >> "$GITHUB_OUTPUT"
 
       - name: Report build failure
-        if: steps.ownership.outputs.valid == 'true' && (needs.build-kicbase.result == 'failure' || needs.build-kicbase.result == 'cancelled')
+        if: steps.ownership.outputs.valid == 'true' && (needs.build.result == 'failure' || needs.build.result == 'cancelled')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Comments are posted as minikube-bot, like the Jenkins job did.
           BOT_TOKEN: ${{ secrets.MINIKUBE_BOT_PAT || secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ needs.start.outputs.pr_number }}
           HEAD_SHA: ${{ needs.start.outputs.head_sha }}
-          JOB_STATUS: ${{ needs.build-kicbase.result }}
+          JOB_STATUS: ${{ needs.build.result }}
         run: |
           PR_AUTHOR=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json author --jq '.author.login')
           if [ "${JOB_STATUS}" = "cancelled" ]; then
@@ -338,18 +338,18 @@ jobs:
           Build logs: ${RUN_URL}"
 
       - name: Checkout repository
-        if: steps.ownership.outputs.valid == 'true' && needs.build-kicbase.result == 'success'
+        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Checkout PR branch
-        if: steps.ownership.outputs.valid == 'true' && needs.build-kicbase.result == 'success'
+        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ needs.build-kicbase.outputs.pr_number }}
-          EXPECTED_SHA: ${{ needs.build-kicbase.outputs.head_sha }}
+          PR_NUMBER: ${{ needs.build.outputs.pr_number }}
+          EXPECTED_SHA: ${{ needs.build.outputs.head_sha }}
         run: |
           gh pr checkout "${PR_NUMBER}"
           if [ "$(git rev-parse HEAD)" != "${EXPECTED_SHA}" ]; then
@@ -357,11 +357,11 @@ jobs:
           fi
 
       - name: Update PR with new kicbase image
-        if: steps.ownership.outputs.valid == 'true' && needs.build-kicbase.result == 'success'
+        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
         env:
-          IMAGE_REF: ${{ needs.build-kicbase.outputs.image_ref }}
-          KIC_VERSION: ${{ needs.build-kicbase.outputs.kic_version }}
-          SHA: ${{ needs.build-kicbase.outputs.digest }}
+          IMAGE_REF: ${{ needs.build.outputs.image_ref }}
+          KIC_VERSION: ${{ needs.build.outputs.kic_version }}
+          SHA: ${{ needs.build.outputs.digest }}
         run: |
           DIGEST="${SHA#sha256:}"
 
@@ -370,7 +370,7 @@ jobs:
           docker run --rm -t --platform linux/amd64 --entrypoint dpkg "${IMAGE_REF}:${KIC_VERSION}" -l --no-pager > hack/kicbase_version/os-package-list.txt
 
       - name: Commit and push updated kicbase reference
-        if: steps.ownership.outputs.valid == 'true' && needs.build-kicbase.result == 'success'
+        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
         env:
           # Non-empty fallback: gh treats an empty GH_TOKEN as unset and
           # would otherwise fall back to GITHUB_TOKEN.
@@ -378,7 +378,7 @@ jobs:
           # Deliberately not named GITHUB_TOKEN: gh falls back to it when
           # GH_TOKEN is empty.
           FORK_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          KIC_VERSION: ${{ needs.build-kicbase.outputs.kic_version }}
+          KIC_VERSION: ${{ needs.build.outputs.kic_version }}
         run: |
           # Select by repository, not by whether the secret happens to be set.
           # MINIKUBE_BOT_PAT exists only in kubernetes/minikube; a fork has no
@@ -398,16 +398,16 @@ jobs:
       # the new head. Report success on it as well as on the commit that was built, otherwise the
       # success status disappears from the PR the moment the bot pushes.
       - name: Report success
-        if: steps.ownership.outputs.valid == 'true' && needs.build-kicbase.result == 'success'
+        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Comments are posted as minikube-bot, like the Jenkins job did.
           BOT_TOKEN: ${{ secrets.MINIKUBE_BOT_PAT || secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ needs.build-kicbase.outputs.pr_number }}
-          HEAD_SHA: ${{ needs.build-kicbase.outputs.head_sha }}
-          IMAGE_REF: ${{ needs.build-kicbase.outputs.image_ref }}
-          KIC_VERSION: ${{ needs.build-kicbase.outputs.kic_version }}
-          SHA: ${{ needs.build-kicbase.outputs.digest }}
+          PR_NUMBER: ${{ needs.build.outputs.pr_number }}
+          HEAD_SHA: ${{ needs.build.outputs.head_sha }}
+          IMAGE_REF: ${{ needs.build.outputs.image_ref }}
+          KIC_VERSION: ${{ needs.build.outputs.kic_version }}
+          SHA: ${{ needs.build.outputs.digest }}
         run: |
           for STATUS_SHA in "${HEAD_SHA}" "$(git rev-parse HEAD)"; do
             gh api --silent -X POST "repos/${GITHUB_REPOSITORY}/statuses/${STATUS_SHA}" \
@@ -421,16 +421,16 @@ jobs:
           Build logs: ${RUN_URL}"
 
       - name: Report update failure
-        if: (failure() || cancelled()) && steps.ownership.outputs.valid == 'true' && needs.build-kicbase.result == 'success'
+        if: (failure() || cancelled()) && steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Comments are posted as minikube-bot, like the Jenkins job did.
           BOT_TOKEN: ${{ secrets.MINIKUBE_BOT_PAT || secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ needs.build-kicbase.outputs.pr_number }}
-          HEAD_SHA: ${{ needs.build-kicbase.outputs.head_sha }}
-          IMAGE_REF: ${{ needs.build-kicbase.outputs.image_ref }}
-          KIC_VERSION: ${{ needs.build-kicbase.outputs.kic_version }}
-          SHA: ${{ needs.build-kicbase.outputs.digest }}
+          PR_NUMBER: ${{ needs.build.outputs.pr_number }}
+          HEAD_SHA: ${{ needs.build.outputs.head_sha }}
+          IMAGE_REF: ${{ needs.build.outputs.image_ref }}
+          KIC_VERSION: ${{ needs.build.outputs.kic_version }}
+          SHA: ${{ needs.build.outputs.digest }}
           JOB_STATUS: ${{ job.status }}
         run: |
           DIGEST="${SHA#sha256:}"
