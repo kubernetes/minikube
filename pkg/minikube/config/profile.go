@@ -191,10 +191,11 @@ var DockerContainers = func() ([]string, error) {
 // invalidPs are the profiles that have a directory or config file but not usable
 // invalidPs would be suggested to be deleted
 func ListProfiles(miniHome ...string) (validPs []*Profile, inValidPs []*Profile, err error) {
-	return listProfiles(kubeconfig.PathFromEnv(), DockerContainers, miniHome...)
+	containers, _ := DockerContainers()
+	return listProfiles(kubeconfig.PathFromEnv(), containers, miniHome...)
 }
 
-func listProfiles(kubeconfigPath string, dockerContainers func() ([]string, error), miniHome ...string) (validPs []*Profile, inValidPs []*Profile, err error) {
+func listProfiles(kubeconfigPath string, containers []string, miniHome ...string) (validPs []*Profile, inValidPs []*Profile, err error) {
 	activeP := viper.GetString(ProfileName)
 	// try to get profiles list based on left over evidences such as directory
 	pDirs, err := profileDirs(miniHome...)
@@ -202,10 +203,7 @@ func listProfiles(kubeconfigPath string, dockerContainers func() ([]string, erro
 		return nil, nil, err
 	}
 	// try to get profiles list based on all containers created by docker driver
-	cs, err := dockerContainers()
-	if err == nil {
-		pDirs = append(pDirs, cs...)
-	}
+	pDirs = append(pDirs, containers...)
 
 	activeKubeContext := ""
 	if ctx, err := kubeconfig.GetCurrentContext(kubeconfigPath); err != nil {

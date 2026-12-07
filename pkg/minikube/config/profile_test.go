@@ -94,9 +94,7 @@ func TestListProfilesWithInvalidKubeconfig(t *testing.T) {
 	if err := os.WriteFile(kubeconfig, []byte("not: [valid\n"), 0600); err != nil {
 		t.Fatalf("failed to write invalid kubeconfig: %v", err)
 	}
-	val, inv, err := listProfiles(kubeconfig, func() ([]string, error) {
-		return []string{}, nil
-	}, miniDir)
+	val, inv, err := listProfiles(kubeconfig, nil, miniDir)
 	if err != nil {
 		t.Fatalf("ListProfiles returned unexpected error: %v", err)
 	}
