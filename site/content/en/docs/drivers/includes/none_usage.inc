@@ -18,7 +18,7 @@ This VM must also meet the [kubeadm requirements](https://kubernetes.io/docs/set
 * SELinux permissive
 * cgroups v1 (v2 is not yet supported by Kubernetes)
 
-{{% readfile file="/docs/drivers/includes/rootless.inc" %}}
+{{% readfile file="/docs/drivers/includes/inotify.inc" %}}
 
 ## Usage
 
