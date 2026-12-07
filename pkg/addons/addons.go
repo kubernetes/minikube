@@ -108,6 +108,8 @@ func preStartMessages(name, value string) {
 		out.Styled(style.Warning, "The OLM addon has stopped working, for more details visit: https://github.com/operator-framework/operator-lifecycle-manager/issues/2534")
 	case "nvidia-gpu-device-plugin":
 		out.Styled(style.Warning, "The nvidia-gpu-device-plugin addon is deprecated and it's functionality is merged inside of nvidia-device-plugin addon. It will be removed in a future release. Please use the nvidia-device-plugin addon instead. For more details, visit: https://github.com/kubernetes/minikube/issues/19114.")
+	case "ingress":
+		out.Styled(style.Warning, "The ingress (ingress-nginx) addon is deprecated and unmaintained upstream. Please use the traefik addon instead: 'minikube addons enable traefik'. For more details, visit: https://minikube.sigs.k8s.io/docs/handbook/addons/traefik")
 	}
 }
 
@@ -459,17 +461,6 @@ func enableOrDisableAddonInternal(cc *config.ClusterConfig, addon *assets.Addon,
 	}
 
 	if addon.HelmChart != nil {
-		// Install helm if we don't have a usable helm executable. This can
-		// happen if helm is missing, corrupted, or returns an invalid version.
-		if v, err := HelmVersion(runner); err != nil {
-			klog.Info(err)
-			if err := InstallHelm(runner, HelmOptions{}); err != nil {
-				return err
-			}
-		} else {
-			klog.Infof("using helm %s", v)
-		}
-
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
 		cmd := helmUninstallOrInstall(ctx, addon.HelmChart, enable)

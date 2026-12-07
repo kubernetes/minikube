@@ -139,7 +139,7 @@ minikube addons enable ADDON_NAME [flags]
 
 ### Examples
 
-```
+```shell
 minikube addons enable dashboard
 ```
 
@@ -231,7 +231,7 @@ minikube addons images ADDON_NAME [flags]
 
 ### Examples
 
-```
+```shell
 minikube addons images ingress
 ```
 

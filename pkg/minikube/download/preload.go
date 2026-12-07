@@ -48,6 +48,8 @@ const (
 	PreloadBucket     = "minikube-preloaded-volume-tarballs"
 	PreloadGitHubOrg  = "kubernetes-sigs"
 	PreloadGitHubRepo = "minikube-preloads"
+	// TestPreloadsEnv overrides the preload cache directory for integration tests only.
+	TestPreloadsEnv = "MINIKUBE_TEST_PRELOADS"
 )
 
 type preloadSource string
@@ -84,6 +86,9 @@ func TarballName(k8sVersion, containerRuntime string) string {
 
 // returns target dir for all cached items related to preloading
 func targetDir() string {
+	if dir := os.Getenv(TestPreloadsEnv); dir != "" {
+		return dir
+	}
 	return localpath.MakeMiniPath("cache", "preloaded-tarball")
 }
 
@@ -274,6 +279,9 @@ func Preload(k8sVersion, containerRuntime, driverName string) error {
 	if chksErr != nil {
 		klog.Warningf("No checksum for preloaded tarball for k8s version %s: %v", k8sVersion, chksErr)
 		realPath = targetPath
+		if err := os.MkdirAll(targetDir(), 0o755); err != nil {
+			return fmt.Errorf("creating preload cache dir: %w", err)
+		}
 		tmp, err := os.CreateTemp(targetDir(), TarballName(k8sVersion, containerRuntime)+".*")
 		if err != nil {
 			return fmt.Errorf("tempfile: %w", err)

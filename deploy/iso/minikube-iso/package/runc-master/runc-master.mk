@@ -4,8 +4,8 @@
 #
 ################################################################################
 
-RUNC_MASTER_VERSION = v1.5.1
-RUNC_MASTER_COMMIT = 8f2685a471d3347a686ad3909783d8aafc6bb208
+RUNC_MASTER_VERSION = v1.6.0
+RUNC_MASTER_COMMIT = 8445dfbfd07c1253fbe1264277655037e62bb1d6
 RUNC_MASTER_SITE = https://github.com/opencontainers/runc/archive
 RUNC_MASTER_SOURCE = $(RUNC_MASTER_VERSION).tar.gz
 RUNC_MASTER_LICENSE = Apache-2.0

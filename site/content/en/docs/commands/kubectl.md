@@ -26,7 +26,7 @@ minikube kubectl [flags]
 
 ### Examples
 
-```
+```shell
 minikube kubectl -- --help
 minikube kubectl -- get pods --namespace kube-system
 ```

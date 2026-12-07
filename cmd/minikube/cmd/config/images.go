@@ -38,7 +38,7 @@ var addonsImagesCmd = &cobra.Command{
 	Use:     "images ADDON_NAME",
 	Short:   "List image names the addon w/ADDON_NAME used. For a list of available addons use: minikube addons list",
 	Long:    "List image names the addon w/ADDON_NAME used. For a list of available addons use: minikube addons list",
-	Example: "minikube addons images ingress",
+	Example: `  minikube addons images ingress`,
 	Run: func(_ *cobra.Command, args []string) {
 		if len(args) != 1 {
 			exit.Message(reason.Usage, "usage: minikube addons images ADDON_NAME")
