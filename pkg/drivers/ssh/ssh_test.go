@@ -79,6 +79,17 @@ func TestGetStateSSHReachable(t *testing.T) {
 			},
 			expectedState: state.Running,
 		},
+		{
+			// APIServerStatus returns Paused via freezer state; GetState should
+			// report Running without consulting kubelet.
+			name: "running when apiserver is up",
+			cmdOutput: map[string]string{
+				"sudo pgrep -xnf kube-apiserver.*minikube.*":                     "1234",
+				`sudo egrep ^[0-9]+:freezer: /proc/1234/cgroup`:                  "12:freezer:/kubepods/podtest",
+				"sudo cat /sys/fs/cgroup/freezer/kubepods/podtest/freezer.state": "FROZEN",
+			},
+			expectedState: state.Running,
+		},
 	}
 
 	for _, tc := range tests {
