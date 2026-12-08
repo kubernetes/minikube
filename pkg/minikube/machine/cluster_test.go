@@ -17,8 +17,11 @@ limitations under the License.
 package machine
 
 import (
+	"errors"
 	"flag"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -32,10 +35,12 @@ import (
 	"github.com/spf13/viper"
 	"k8s.io/minikube/pkg/libmachine/drivers"
 	"k8s.io/minikube/pkg/libmachine/host"
+	"k8s.io/minikube/pkg/libmachine/mcnerror"
 	"k8s.io/minikube/pkg/libmachine/provision"
 	"k8s.io/minikube/pkg/libmachine/state"
 	"k8s.io/minikube/pkg/minikube/config"
 	"k8s.io/minikube/pkg/minikube/driver"
+	"k8s.io/minikube/pkg/minikube/localpath"
 	"k8s.io/minikube/pkg/minikube/registry"
 	"k8s.io/minikube/pkg/minikube/tests"
 )
@@ -71,6 +76,31 @@ var defaultClusterConfig = config.ClusterConfig{
 	Driver:    driver.Mock,
 	DockerEnv: []string{"MOCK_MAKE_IT_PROVISION=true"},
 	Nodes:     []config.Node{{Name: "minikube"}},
+}
+
+type failingStartMockDriver struct {
+	*tests.MockDriver
+}
+
+func (d *failingStartMockDriver) Start() error {
+	d.Port = 10023
+	return errors.New("injected start failure")
+}
+
+type failingStopMockDriver struct {
+	*tests.MockDriver
+}
+
+type failingExistsMockAPI struct {
+	*tests.MockAPI
+}
+
+func (api *failingExistsMockAPI) Exists(string) (bool, error) {
+	return false, errors.New("injected exists failure")
+}
+
+func (d *failingStopMockDriver) Stop() error {
+	return errors.New("injected stop failure")
 }
 
 func TestCreateHost(t *testing.T) {
@@ -279,6 +309,102 @@ func TestStartHost(t *testing.T) {
 	}
 }
 
+func TestStartHostErrorInvalidatesOnlyManagedSSHConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		content    string
+		wantRemove bool
+	}{
+		{name: "generated", content: sshConfigHeader + "Host minikube\n", wantRemove: true},
+		{name: "unmanaged", content: "Host personal\n    HostName example.com\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tests.MakeTempDir(t)
+			RegisterMockDriver(t)
+			cfg := defaultClusterConfig
+			node := config.Node{Name: "minikube"}
+			machineName := config.MachineName(cfg, node)
+			configPath := filepath.Join(localpath.MachinePath(machineName), "ssh.config")
+			if err := os.MkdirAll(filepath.Dir(configPath), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(configPath, []byte(tc.content), 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			api := tests.NewMockAPI(t)
+			api.CreateError = true
+			if _, _, err := StartHost(api, &cfg, &node); err == nil {
+				t.Fatal("expected StartHost to fail")
+			}
+
+			got, err := os.ReadFile(configPath)
+			if tc.wantRemove {
+				if !os.IsNotExist(err) {
+					t.Fatalf("managed config should be removed after StartHost failure, read error: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != tc.content {
+				t.Fatalf("unmanaged config changed after StartHost failure: %q", got)
+			}
+		})
+	}
+}
+
+func TestStartHostExistingFailureInvalidatesStaleSSHConfig(t *testing.T) {
+	t.Setenv(localpath.MinikubeHome, filepath.Join(t.TempDir(), ".minikube"))
+	RegisterMockDriver(t)
+	cfg := defaultClusterConfig
+	node := config.Node{Name: "minikube"}
+	machineName := config.MachineName(cfg, node)
+	configPath := filepath.Join(localpath.MachinePath(machineName), "ssh.config")
+	if err := os.MkdirAll(filepath.Dir(configPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath, []byte(sshConfigHeader+"Host minikube\n    Port 10022\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	mockDriver := &tests.MockDriver{Port: 10022, CurrentState: state.Stopped, T: t}
+	h := &host.Host{Name: machineName, DriverName: driver.Mock, Driver: &failingStartMockDriver{MockDriver: mockDriver}}
+	api := tests.NewMockAPI(t)
+	api.Hosts[machineName] = h
+	if _, exists, err := StartHost(api, &cfg, &node); err == nil || !exists {
+		t.Fatalf("StartHost() = (_, %t, %v), want existing host and start error", exists, err)
+	}
+	if mockDriver.Port != 10023 {
+		t.Fatalf("driver SSH port = %d, want changed port 10023", mockDriver.Port)
+	}
+	if _, err := os.Stat(configPath); !os.IsNotExist(err) {
+		t.Fatalf("stale generated SSH config should be removed after existing host start failure, stat error: %v", err)
+	}
+}
+
+func TestStartHostUnknownExistenceIsPreserved(t *testing.T) {
+	t.Setenv(localpath.MinikubeHome, t.TempDir())
+	RegisterMockDriver(t)
+	name := config.MachineName(defaultClusterConfig, config.Node{Name: "minikube"})
+	path := filepath.Join(localpath.MachinePath(name), "ssh.config")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(sshConfigHeader), 0600); err != nil {
+		t.Fatal(err)
+	}
+	api := &failingExistsMockAPI{MockAPI: tests.NewMockAPI(t)}
+	_, exists, err := StartHost(api, &defaultClusterConfig, &config.Node{Name: "minikube"})
+	if err == nil || !exists {
+		t.Fatalf("StartHost() = (_, %t, %v), want conservative existence and an error", exists, err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != sshConfigHeader {
+		t.Fatalf("SSH config changed when existence was unknown: %q, %v", got, err)
+	}
+}
+
 func TestStartHostConfig(t *testing.T) {
 	tests.MakeTempDir(t)
 
@@ -348,6 +474,51 @@ func TestStopHost(t *testing.T) {
 	}
 }
 
+func TestStopHostInvalidatesSSHConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		content    string
+		failStop   bool
+		wantRemove bool
+	}{
+		{name: "successful stop", content: sshConfigHeader, wantRemove: true},
+		{name: "failed stop", content: sshConfigHeader, failStop: true, wantRemove: true},
+		{name: "unmanaged config", content: "Host personal\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(localpath.MinikubeHome, t.TempDir())
+			RegisterMockDriver(t)
+			const name = "minikube"
+			path := filepath.Join(localpath.MachinePath(name), "ssh.config")
+			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(tc.content), 0600); err != nil {
+				t.Fatal(err)
+			}
+			mock := &tests.MockDriver{CurrentState: state.Running, T: t}
+			var d drivers.Driver = mock
+			if tc.failStop {
+				d = &failingStopMockDriver{MockDriver: mock}
+			}
+			api := tests.NewMockAPI(t)
+			api.Hosts[name] = &host.Host{Name: name, DriverName: driver.Mock, Driver: d}
+			err := StopHost(api, name)
+			if (err != nil) != tc.failStop {
+				t.Fatalf("StopHost error = %v, want error: %t", err, tc.failStop)
+			}
+			got, err := os.ReadFile(path)
+			if tc.wantRemove {
+				if !os.IsNotExist(err) {
+					t.Fatalf("managed SSH config remains: %v", err)
+				}
+			} else if err != nil || string(got) != tc.content {
+				t.Fatalf("unmanaged SSH config changed: %q, %v", got, err)
+			}
+		})
+	}
+}
+
 func TestDeleteHost(t *testing.T) {
 	tests.MakeTempDir(t)
 
@@ -362,6 +533,103 @@ func TestDeleteHost(t *testing.T) {
 
 	if err := DeleteHost(api, config.MachineName(cc, config.Node{Name: "minikube"}), false); err != nil {
 		t.Fatalf("Unexpected error deleting host: %v", err)
+	}
+}
+
+func TestDeleteHostWaitsForMachineLock(t *testing.T) {
+	t.Setenv(localpath.MinikubeHome, t.TempDir())
+	RegisterMockDriver(t)
+	const name = "minikube"
+	api := tests.NewMockAPI(t)
+	api.Hosts[name] = &host.Host{Name: name, DriverName: driver.Mock, Driver: &tests.MockDriver{CurrentState: state.Running, T: t}}
+	releaser, err := acquireMachineLifecycleLock(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	released := false
+	defer func() {
+		if !released {
+			releaser.Release()
+		}
+	}()
+	started := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		close(started)
+		done <- DeleteHost(api, name, false)
+	}()
+	<-started
+	select {
+	case err := <-done:
+		t.Fatalf("delete finished while machine lock was held: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	releaser.Release()
+	released = true
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("delete did not finish after lock was released")
+	}
+}
+
+func TestDeleteHostFailureInvalidatesSSHConfig(t *testing.T) {
+	t.Setenv(localpath.MinikubeHome, t.TempDir())
+	RegisterMockDriver(t)
+	const name = "minikube"
+	path := filepath.Join(localpath.MachinePath(name), "ssh.config")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(sshConfigHeader), 0600); err != nil {
+		t.Fatal(err)
+	}
+	api := tests.NewMockAPI(t)
+	api.Hosts[name] = &host.Host{Name: name, DriverName: driver.Mock, Driver: &tests.MockDriver{CurrentState: state.Running, RemoveError: true, T: t}}
+	if err := DeleteHost(api, name, false); err == nil {
+		t.Fatal("expected delete failure")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("SSH config remains after delete failure: %v", err)
+	}
+}
+
+func TestDeleteOrphanInvalidatesOnlyManagedSSHConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		content    string
+		wantRemove bool
+	}{
+		{name: "managed", content: sshConfigHeader, wantRemove: true},
+		{name: "unmanaged", content: "Host personal\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(localpath.MinikubeHome, t.TempDir())
+			t.Setenv("PATH", t.TempDir()) // Do not invoke real Docker or Podman.
+			const name = "missing-test-machine"
+			path := filepath.Join(localpath.MachinePath(name), "ssh.config")
+			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(tc.content), 0600); err != nil {
+				t.Fatal(err)
+			}
+			var missing mcnerror.ErrHostDoesNotExist
+			if err := DeleteHost(tests.NewMockAPI(t), name); !errors.As(err, &missing) || missing.Name != name {
+				t.Fatalf("DeleteHost error = %v, want missing host %q", err, name)
+			}
+			got, err := os.ReadFile(path)
+			if tc.wantRemove {
+				if !os.IsNotExist(err) {
+					t.Fatalf("managed SSH config remains: %v", err)
+				}
+			} else if err != nil || string(got) != tc.content {
+				t.Fatalf("unmanaged SSH config changed: %q, %v", got, err)
+			}
+		})
 	}
 }
 

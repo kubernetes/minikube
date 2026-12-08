@@ -63,6 +63,17 @@ func deleteOrphanedKIC(ociBin string, name string) {
 // DeleteHost deletes the host VM.
 // deleteAbandoned will try to delete the machine even if there is no minikube config for it.
 func DeleteHost(api libmachine.API, machineName string, deleteAbandoned ...bool) error {
+	releaser, err := acquireMachineLifecycleLock(machineName)
+	if err != nil {
+		return fmt.Errorf("delete lock: %w", err)
+	}
+	defer releaser.Release()
+	return deleteHostLocked(api, machineName, deleteAbandoned...)
+}
+
+// deleteHostLocked requires the lifecycle lock, which StartHost also holds
+// when it calls this function during recovery.
+func deleteHostLocked(api libmachine.API, machineName string, deleteAbandoned ...bool) error {
 	delAbandoned := true
 	if len(deleteAbandoned) > 0 {
 		delAbandoned = deleteAbandoned[0]
@@ -72,6 +83,9 @@ func DeleteHost(api libmachine.API, machineName string, deleteAbandoned ...bool)
 	if err != nil && hostInfo == nil && delAbandoned {
 		deleteOrphanedKIC(oci.Docker, machineName)
 		deleteOrphanedKIC(oci.Podman, machineName)
+		if err := invalidateSSHConfig(machineName); err != nil {
+			out.WarningT("Unable to remove stale SSH config for {{.node}}: {{.error}}", out.V{"node": machineName, "error": err})
+		}
 		// Keep going even if minikube does not know about the host
 	}
 
@@ -89,7 +103,7 @@ func DeleteHost(api libmachine.API, machineName string, deleteAbandoned ...bool)
 
 	// some drivers need manual shut down before delete to avoid getting stuck.
 	if driver.NeedsShutdown(hostInfo.Driver.DriverName()) {
-		if err := StopHost(api, machineName); err != nil {
+		if err := stopHostLocked(hostInfo); err != nil {
 			klog.Warningf("stop host: %v", err)
 		}
 		// Hack: give the Hyper-V VM more time to stop before deletion
@@ -97,6 +111,11 @@ func DeleteHost(api libmachine.API, machineName string, deleteAbandoned ...bool)
 	}
 
 	out.Step(style.DeletingHost, `Deleting "{{.profile_name}}" in {{.driver_name}} ...`, out.V{"profile_name": machineName, "driver_name": hostInfo.DriverName})
+	defer func() {
+		if err := invalidateSSHConfig(machineName); err != nil {
+			out.WarningT("Unable to remove stale SSH config for {{.node}}: {{.error}}", out.V{"node": machineName, "error": err})
+		}
+	}()
 	return deleteHost(api, hostInfo, machineName)
 }
 
@@ -129,7 +148,7 @@ func demolish(api libmachine.API, cc config.ClusterConfig, n config.Node, h *hos
 	}
 
 	// For 95% of cases, this should be enough
-	if err := DeleteHost(api, machineName); err != nil {
+	if err := deleteHostLocked(api, machineName); err != nil {
 		klog.Warningf("deletehost failed: %v", err)
 	}
 
