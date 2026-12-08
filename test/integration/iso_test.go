@@ -181,13 +181,16 @@ func TestISOImage(t *testing.T) {
 		}
 	})
 
-	t.Run("kmod8021q", func(t *testing.T) {
+	t.Run("vlan8021qSupport", func(t *testing.T) {
 		ctx, cancel := ContextWithTimeout(t, time.Second)
 		defer cancel()
-		kmod := "8021q"
-		rr, err := Run(t, exec.CommandContext(ctx, Target(), "-p", profile, "ssh", fmt.Sprintf("modinfo %s", kmod)))
+		rr, err := Run(t, exec.CommandContext(ctx, Target(), "-p", profile, "ssh",
+			`zgrep -E '^CONFIG_VLAN_8021Q=(y|m)$' /proc/config.gz >/dev/null && echo OK || echo MISSING`))
 		if err != nil {
-			t.Errorf("failed to get info for kernel module %s: args %q: %v", kmod, rr.Command(), err)
+			t.Fatalf("failed to check CONFIG_VLAN_8021Q: args %q: %v", rr.Command(), err)
+		}
+		if strings.TrimSpace(rr.Stdout.String()) != "OK" {
+			t.Error("expected CONFIG_VLAN_8021Q=y|m in /proc/config.gz")
 		}
 	})
 
