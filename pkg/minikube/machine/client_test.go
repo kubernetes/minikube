@@ -18,10 +18,15 @@ package machine
 
 import (
 	"bufio"
+	"context"
 	"fmt"
+	"io"
 	"net"
 	"os"
+	"os/exec"
+	"strings"
 	"testing"
+	"time"
 
 	"k8s.io/minikube/pkg/libmachine/drivers/plugin/localbinary"
 
@@ -119,6 +124,17 @@ func TestRunNotDriver(t *testing.T) {
 }
 
 func TestRunDriver(t *testing.T) {
+	if os.Getenv("MINIKUBE_TEST_DRIVER_HELPER") == "exit-2" {
+		os.Exit(2)
+	}
+	if os.Getenv("MINIKUBE_TEST_DRIVER_HELPER") == "1" {
+		go func() {
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			os.Exit(42)
+		}()
+		StartDriver(&run.CommandOptions{})
+		os.Exit(2)
+	}
 	// This test is a bit complicated. It verifies that when the root command is
 	// called with the proper environment variables, we setup the libmachine driver.
 	testutil.MakeTempDir(t)
@@ -126,29 +142,118 @@ func TestRunDriver(t *testing.T) {
 	t.Setenv(localbinary.PluginEnvKey, localbinary.PluginEnvVal)
 	t.Setenv(localbinary.PluginEnvDriverName, driver.VirtualBox)
 
-	// Capture stdout and reset it later.
-	old := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-	defer func() {
-		os.Stdout = old
-	}()
-
-	// Run the command asynchronously. It should listen on a port for connections.
-	go StartDriver(&run.CommandOptions{})
-
-	// The command will write out what port it's listening on over stdout.
-	reader := bufio.NewReader(r)
-	addr, _, err := reader.ReadLine()
+	t.Setenv("MINIKUBE_TEST_DRIVER_HELPER", "1")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestRunDriver$")
+	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		t.Fatal("Failed to read address over stdout.")
+		t.Fatal(err)
 	}
-	os.Stdout = old
+	cmd.Stderr = os.Stderr
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := stopTestDriver(cmd, stdin); err != nil {
+			t.Error(err)
+		}
+	})
+	type addressResult struct {
+		address string
+		err     error
+	}
+	result := make(chan addressResult, 1)
+	go func() {
+		address, err := bufio.NewReader(stdout).ReadString('\n')
+		result <- addressResult{address: address, err: err}
+	}()
+	var addr string
+	select {
+	case r := <-result:
+		if r.err != nil {
+			t.Fatalf("read driver address: %v", r.err)
+		}
+		addr = strings.TrimSpace(r.address)
+	case <-time.After(5 * time.Second):
+		_ = stdout.Close()
+		<-result
+		t.Fatal("timed out waiting for driver address")
+	}
+	conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if err != nil {
+		t.Fatalf("driver not listening: %v", err)
+	}
+	if err := conn.Close(); err != nil {
+		t.Errorf("close driver connection: %v", err)
+	}
+}
 
-	fmt.Println(string(addr))
+// stopTestDriver asks the helper to exit with a distinctive status. If Kill
+// is rejected, Wait cannot be guaranteed to finish and the process may remain.
+func stopTestDriver(cmd *exec.Cmd, stdin io.WriteCloser) error {
+	closeErr := stdin.Close()
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if closeErr != nil {
+			return fmt.Errorf("close driver stdin: %w (wait: %v)", closeErr, err)
+		}
+		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 42 {
+			return nil
+		}
+		return fmt.Errorf("unexpected driver exit: %v", err)
+	case <-time.After(5 * time.Second):
+		killErr := cmd.Process.Kill()
+		select {
+		case waitErr := <-done:
+			return fmt.Errorf("driver shutdown timed out; close: %v; kill: %v; wait: %v", closeErr, killErr, waitErr)
+		case <-time.After(5 * time.Second):
+			return fmt.Errorf("driver shutdown timed out; close: %v; kill: %v; wait still pending for pid %d", closeErr, killErr, cmd.Process.Pid)
+		}
+	}
+}
 
-	// Now that we got the port, make sure we can connect.
-	if _, err := net.Dial("tcp", string(addr)); err != nil {
-		t.Fatal("Driver not listening.")
+func TestStopTestDriverReportsUnexpectedExit(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestRunDriver$")
+	cmd.Env = append(os.Environ(), "MINIKUBE_TEST_DRIVER_HELPER=exit-2")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	// EOF establishes that the helper has closed stdout before cleanup.
+	readDone := make(chan error, 1)
+	go func() {
+		_, err := io.Copy(io.Discard, stdout)
+		readDone <- err
+	}()
+	timedOut := false
+	select {
+	case err := <-readDone:
+		if err != nil {
+			t.Errorf("read helper output: %v", err)
+		}
+	case <-ctx.Done():
+		timedOut = true
+		_ = stdout.Close()
+	}
+	err = stopTestDriver(cmd, stdin)
+	if timedOut || ctx.Err() != nil {
+		t.Fatalf("timed out waiting for helper; cleanup: %v", err)
+	}
+	if err == nil || !strings.Contains(err.Error(), "exit status 2") {
+		t.Fatalf("stopTestDriver() = %v, want unexpected exit status 2", err)
 	}
 }
