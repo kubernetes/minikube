@@ -34,14 +34,12 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/daemon"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/google/go-containerregistry/pkg/v1/tarball"
-	"github.com/hashicorp/go-getter"
 	"k8s.io/klog/v2"
 	"k8s.io/minikube/pkg/minikube/detect"
 	"k8s.io/minikube/pkg/minikube/image"
 	"k8s.io/minikube/pkg/minikube/localpath"
 	"k8s.io/minikube/pkg/minikube/out"
 	"k8s.io/minikube/pkg/minikube/out/register"
-	"k8s.io/minikube/pkg/version"
 )
 
 var (
@@ -225,35 +223,6 @@ func ImageToCache(img string) error {
 			return nil
 		}
 	}
-}
-
-// GHKicbaseTarballToCache try to download the tarball of kicbase from github release.
-// This is the last resort, in case of all docker registry is not available.
-func GHKicbaseTarballToCache(kicBaseVersion string) (string, error) {
-	imageName := fmt.Sprintf("kicbase/stable:%s", kicBaseVersion)
-	f := imagePathInCache(imageName)
-	fileLock := f + ".lock"
-
-	kicbaseArch := runtime.GOARCH
-
-	releaser, err := lockDownload(fileLock)
-	if err != nil {
-		return "", err
-	}
-	if releaser != nil {
-		defer releaser.Release()
-	}
-	downloadURL := fmt.Sprintf("https://github.com/kubernetes/minikube/releases/download/%s/kicbase-%s-%s.tar",
-		version.GetVersion(),
-		kicBaseVersion, kicbaseArch)
-
-	// we don't want the tarball to be decompressed
-	// so we pass client options to suppress this behavior
-	if err := download(downloadURL, f, getter.WithDecompressors(map[string]getter.Decompressor{})); err != nil {
-		return "", err
-	}
-	return downloadURL, nil
-
 }
 
 func parseImage(img string) (*name.Tag, name.Reference, error) {

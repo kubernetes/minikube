@@ -25,14 +25,17 @@ import (
 // VersionPrefix is the prefix of the git tag for a version
 const VersionPrefix = "v"
 
+// UnsetVersion is the default version when not set via -ldflags (e.g. local go build or shallow clone without git tags)
+const UnsetVersion = "v0.0.0-unset"
+
 // version is a private field and should be set when compiling with --ldflags="-X k8s.io/minikube/pkg/version.version=vX.Y.Z"
-var version = "v0.0.0-unset"
+var version = UnsetVersion
 
 // gitCommitID is a private field and should be set when compiling with --ldflags="-X k8s.io/minikube/pkg/version.gitCommitID=<commit-id>"
 var gitCommitID = ""
 
 // isoVersion is a private field and should be set when compiling with --ldflags="-X k8s.io/minikube/pkg/version.isoVersion=vX.Y.Z"
-var isoVersion = "v0.0.0-unset"
+var isoVersion = UnsetVersion
 
 // storageProvisionerVersion is a private field and should be set when compiling with --ldflags="-X k8s.io/minikube/pkg/version.storageProvisionerVersion=<storage-provisioner-version>"
 var storageProvisionerVersion = ""
