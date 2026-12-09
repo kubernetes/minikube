@@ -82,10 +82,10 @@ func UnblockBootpd(options *run.CommandOptions) error {
 		klog.Infof("testing: %s", test.Args)
 		if err := test.Run(); err != nil {
 			klog.Infof("%v may require a password: %v", c.Args, err)
-			if !options.NonInteractive {
+			if options.NonInteractive {
 				klog.Warningf("%s requires a password, and --interactive=false", c.Args)
-				c.Args = slices.Insert(c.Args, 1, "-n")
 			}
+			c.Args = sudoArgs(c.Args, options.NonInteractive)
 		}
 		klog.Infof("running: %s", c.Args)
 		err := c.Run()
@@ -94,4 +94,11 @@ func UnblockBootpd(options *run.CommandOptions) error {
 		}
 	}
 	return nil
+}
+
+func sudoArgs(args []string, nonInteractive bool) []string {
+	if !nonInteractive {
+		return args
+	}
+	return slices.Insert(slices.Clone(args), 1, "-n")
 }
