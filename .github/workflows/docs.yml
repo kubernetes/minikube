@@ -17,6 +17,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         timeout-minutes: 1
+      - uses: ./.github/actions/ensure-tag
+        timeout-minutes: 1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         timeout-minutes: 2
         with:

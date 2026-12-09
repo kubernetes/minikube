@@ -4,6 +4,7 @@ on:
   push:
     branches: [ master ]
     paths:
+      - .github/actions/ensure-tag/**
       - .github/workflows/unit-test.yml
       - .gitattributes
       - go.mod
@@ -18,6 +19,7 @@ on:
       - '!**/*.json'
   pull_request:
     paths:
+      - .github/actions/ensure-tag/**
       - .github/workflows/unit-test.yml
       - .gitattributes
       - go.mod
@@ -49,6 +51,8 @@ jobs:
         runs-on: ${{ matrix.os }}
         steps:
         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+          timeout-minutes: 1
+        - uses: ./.github/actions/ensure-tag
           timeout-minutes: 1
         - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
           timeout-minutes: 7
