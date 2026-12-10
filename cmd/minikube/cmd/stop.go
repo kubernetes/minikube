@@ -73,6 +73,7 @@ func init() {
 
 // runStop handles the executes the flow of "minikube stop"
 func runStop(_ *cobra.Command, _ []string) {
+	flags.ValidateOutputFormat(outputFormat)
 	options := flags.CommandOptions()
 	out.SetJSON(outputFormat == "json")
 	register.Reg.SetStep(register.Stopping)

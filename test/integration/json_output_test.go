@@ -176,6 +176,31 @@ func TestErrorJSONOutput(t *testing.T) {
 	last.checkData(t, "message", fmt.Sprintf("The driver 'fail' is not supported on %s/%s", runtime.GOOS, runtime.GOARCH))
 }
 
+// TestInvalidOutputFormat makes sure commands reject an invalid --output value
+func TestInvalidOutputFormat(t *testing.T) {
+	// The profile is never created. A fixed name keeps the none driver, where
+	// UniqueProfileName returns "minikube", away from a real cluster.
+	profile := "invalid-output"
+	ctx, cancel := context.WithTimeout(context.Background(), Minutes(1))
+	defer cancel()
+
+	for _, command := range []string{"stop", "delete", "pause", "unpause"} {
+		t.Run(command, func(t *testing.T) {
+			rr, err := Run(t, exec.CommandContext(ctx, Target(), command, "-p", profile, "--output=yaml"))
+			if err == nil {
+				t.Fatalf("expected failure: args %q", rr.Command())
+			}
+			if rr.ExitCode != reason.ExProgramUsage {
+				t.Errorf("expected exit code %d, got %d: args %q: %s", reason.ExProgramUsage, rr.ExitCode, rr.Command(), rr.Output())
+			}
+			// Several reasons exit with ExProgramUsage (MK_USAGE_NO_PROFILE too), so check the ID.
+			if !strings.Contains(rr.Stderr.String(), "MK_USAGE: ") {
+				t.Errorf("expected MK_USAGE in stderr: args %q: %s", rr.Command(), rr.Output())
+			}
+		})
+	}
+}
+
 type cloudEvent struct {
 	cloudevents.Event
 	data map[string]string
