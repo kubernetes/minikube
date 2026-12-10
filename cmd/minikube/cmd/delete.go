@@ -377,6 +377,10 @@ func deleteProfile(ctx context.Context, profile *config.Profile, options *run.Co
 	}
 
 	if err := hostAndDirsDeleter(api, cc, profile.Name); err != nil {
+		if errors.Is(err, errDeleteKubeconfigContext) {
+			out.Styled(style.Deleted, `Deleted the "{{.name}}" cluster.`, out.V{"name": profile.Name})
+			return nil
+		}
 		return err
 	}
 
@@ -458,15 +462,23 @@ func deleteConfig(cname string) error {
 	return nil
 }
 
+// errDeleteKubeconfigContext means the cluster was deleted, but its context
+// could not be removed from the kubeconfig.
+var errDeleteKubeconfigContext = errors.New("unable to delete kubeconfig context")
+
 func deleteContext(machineName string) error {
 	kubeconfigPath := kubeconfig.PathFromEnv()
-	if err := kubeconfig.DeleteContext(machineName, kubeconfigPath); err != nil {
-		klog.Warningf("Unable to delete context %q from kubeconfig %q: %v", machineName, kubeconfigPath, err)
+	kubeconfigErr := kubeconfig.DeleteContext(machineName, kubeconfigPath)
+	if kubeconfigErr != nil {
+		klog.Warningf("Unable to delete context %q from kubeconfig %q: %v", machineName, kubeconfigPath, kubeconfigErr)
 		out.WarningT("Unable to delete context '{{.context}}' from kubeconfig '{{.path}}'", out.V{"context": machineName, "path": kubeconfigPath})
 	}
 
 	if err := cmdcfg.Unset(config.ProfileName); err != nil {
 		return DeletionError{Err: fmt.Errorf("unset minikube profile: %v", err), Errtype: Fatal}
+	}
+	if kubeconfigErr != nil {
+		return errDeleteKubeconfigContext
 	}
 	return nil
 }
