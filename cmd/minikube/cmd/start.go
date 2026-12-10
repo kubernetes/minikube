@@ -65,7 +65,6 @@ import (
 	"k8s.io/minikube/pkg/minikube/download"
 	"k8s.io/minikube/pkg/minikube/driver"
 	"k8s.io/minikube/pkg/minikube/exit"
-	"k8s.io/minikube/pkg/minikube/firewall"
 	"k8s.io/minikube/pkg/minikube/kubeconfig"
 	"k8s.io/minikube/pkg/minikube/localpath"
 	"k8s.io/minikube/pkg/minikube/machine"
@@ -350,12 +349,6 @@ func provisionWithDriver(cmd *cobra.Command, ds registry.DriverState, existing *
 		return node.Starter{}, fmt.Errorf("Failed to generate cluster config: %w", err)
 	}
 	klog.Infof("cluster config:\n%+v", cc)
-
-	if firewall.IsBootpdBlocked(cc) {
-		if err := firewall.UnblockBootpd(options); err != nil {
-			klog.Warningf("failed unblocking bootpd from firewall: %v", err)
-		}
-	}
 
 	if driver.IsVM(cc.Driver) && runtime.GOARCH == "arm64" && cc.KubernetesConfig.ContainerRuntime == "crio" {
 		exit.Message(reason.Unimplemented, "arm64 VM drivers do not currently support the crio container runtime. See https://github.com/kubernetes/minikube/issues/14146 for details.")
