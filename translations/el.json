@@ -669,6 +669,7 @@
 	"The KVM default network name. (kvm2 driver only)": "Το προεπιλεγμένο όνομα δικτύου KVM. (μόνο πρόγραμμα οδήγησης kvm2)",
 	"The KVM driver is unable to resurrect this old VM. Please run `minikube delete` to delete it and try again.": "",
 	"The OLM addon has stopped working, for more details visit: https://github.com/operator-framework/operator-lifecycle-manager/issues/2534": "Το πρόσθετο OLM έχει σταματήσει να λειτουργεί, για περισσότερες λεπτομέρειες επισκεφθείτε: https://github.com/operator-framework/operator-lifecycle-manager/issues/2534",
+	"The VM did not get an IP address from bootpd. The macOS firewall may be blocking bootpd, see the documentation for how to check and fix this.": "",
 	"The VM driver crashed. Run 'minikube start --alsologtostderr -v=8' to see the VM driver error message": "",
 	"The VM driver exited with an error, and may be corrupt. Run 'minikube start' with --alsologtostderr -v=8 to see the error": "",
 	"The VM that minikube is configured for no longer exists. Run 'minikube delete'": "",

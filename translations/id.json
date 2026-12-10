@@ -669,6 +669,7 @@
 	"The KVM default network name. (kvm2 driver only)": "Nama jaringan default untuk KVM. (hanya untuk driver kvm2)",
 	"The KVM driver is unable to resurrect this old VM. Please run `minikube delete` to delete it and try again.": "Driver KVM tidak dapat menghidupkan kembali VM lama ini. Jalankan `minikube delete` untuk menghapusnya dan coba lagi",
 	"The OLM addon has stopped working, for more details visit: https://github.com/operator-framework/operator-lifecycle-manager/issues/2534": "Addon OLM tidak berfungsi, untuk detail lebih lanjut kunjungi: https://github.com/operator-framework/operator-lifecycle-manager/issues/2534",
+	"The VM did not get an IP address from bootpd. The macOS firewall may be blocking bootpd, see the documentation for how to check and fix this.": "",
 	"The VM driver crashed. Run 'minikube start --alsologtostderr -v=8' to see the VM driver error message": "Driver VM mengalami crash. Jalankan 'minikube start --alsologtostderr -v=8' untuk melihat pesan kesalahan driver VM",
 	"The VM driver exited with an error, and may be corrupt. Run 'minikube start' with --alsologtostderr -v=8 to see the error": "Driver VM keluar dengan kesalahan dan mungkin rusak. Jalankan 'minikube start --alsologtostderr -v=8' untuk melihat kesalahannya",
 	"The VM that minikube is configured for no longer exists. Run 'minikube delete'": "VM yang dikonfigurasi untuk Minikube tidak lagi ada. Jalankan 'minikube delete'",

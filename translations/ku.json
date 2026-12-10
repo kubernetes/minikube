@@ -669,6 +669,7 @@
 	"The KVM default network name. (kvm2 driver only)": "Navê tora xwerû ya KVM. (tenê kvm2 driver)",
 	"The KVM driver is unable to resurrect this old VM. Please run `minikube delete` to delete it and try again.": "KVM driver nikare vê VM-a kevn vejîne. Ji kerema xwe `minikube delete` bixebitîne da ku jê bibî û dîsa hewl bidî.",
 	"The OLM addon has stopped working, for more details visit: https://github.com/operator-framework/operator-lifecycle-manager/issues/2534": "OLM addon xebat rawestand, ji bo hûrguliyên bêtir serdana vir bike: https://github.com/operator-framework/operator-lifecycle-manager/issues/2534",
+	"The VM did not get an IP address from bootpd. The macOS firewall may be blocking bootpd, see the documentation for how to check and fix this.": "",
 	"The VM driver crashed. Run 'minikube start --alsologtostderr -v=8' to see the VM driver error message": "VM driver qeza kir. 'minikube start --alsologtostderr -v=8' bixebitîne da ku peyama xeletiya VM driver bibînî",
 	"The VM driver exited with an error, and may be corrupt. Run 'minikube start' with --alsologtostderr -v=8 to see the error": "VM driver bi xeletiyekê derket, û dibe ku xera bûbe. 'minikube start' bi --alsologtostderr -v=8 bixebitîne da ku xeletiyê bibînî",
 	"The VM that minikube is configured for no longer exists. Run 'minikube delete'": "VM-a ku minikube jê re hatîye veamakirin êdî tune. 'minikube delete' bixebitîne",
