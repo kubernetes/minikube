@@ -567,16 +567,6 @@ var driverIssues = []match{
 	// Generic VM driver
 	{
 		Kind: Kind{
-			ID:           "DRV_CORRUPT",
-			ExitCode:     ExDriverError,
-			Advice:       "The VM driver exited with an error, and may be corrupt. Run 'minikube start' with --alsologtostderr -v=8 to see the error",
-			URL:          "https://minikube.sigs.k8s.io/docs/reference/drivers/",
-			NewIssueLink: true,
-		},
-		Regexp: re(`Error attempting to get plugin server address for RPC`),
-	},
-	{
-		Kind: Kind{
 			ID:           "DRV_EXITED_1",
 			ExitCode:     ExDriverError,
 			Advice:       "The VM driver crashed. Run 'minikube start --alsologtostderr -v=8' to see the VM driver error message",
@@ -593,16 +583,6 @@ var driverIssues = []match{
 			Issues:   []int{5295},
 		},
 		Regexp: re(`registry: driver not found`),
-	},
-	{
-		Kind: Kind{
-			ID:           "DRV_MISSING_ADDRESS",
-			ExitCode:     ExDriverError,
-			Advice:       "The machine-driver specified is failing to start. Try running 'docker-machine-driver-<type> version'",
-			Issues:       []int{6023, 4679},
-			NewIssueLink: true,
-		},
-		Regexp: re(`new host: dial tcp: missing address`),
 	},
 	{
 		Kind: Kind{
@@ -665,18 +645,6 @@ var driverIssues = []match{
 		},
 		Regexp: re(`Unable to remove machine directory`),
 		GOOS:   []string{"windows"},
-	},
-
-	// KVM
-	{
-		Kind: Kind{
-			ID:       "DRV_KVM2_NOT_FOUND",
-			ExitCode: ExDriverNotFound,
-			Advice:   "Please install the minikube kvm2 VM driver, or select an alternative --driver",
-			URL:      "https://minikube.sigs.k8s.io/docs/reference/drivers/kvm2/",
-		},
-		Regexp: re(`Driver "kvm2" not found. Do you have the plugin binary .* accessible in your PATH`),
-		GOOS:   []string{"linux"},
 	},
 
 	{
