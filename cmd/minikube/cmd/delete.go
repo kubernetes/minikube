@@ -459,8 +459,10 @@ func deleteConfig(cname string) error {
 }
 
 func deleteContext(machineName string) error {
-	if err := kubeconfig.DeleteContext(machineName); err != nil {
-		return DeletionError{Err: fmt.Errorf("update config: %v", err), Errtype: Fatal}
+	kubeconfigPath := kubeconfig.PathFromEnv()
+	if err := kubeconfig.DeleteContext(machineName, kubeconfigPath); err != nil {
+		klog.Warningf("Unable to delete context %q from kubeconfig %q: %v", machineName, kubeconfigPath, err)
+		out.WarningT("Unable to delete context '{{.context}}' from kubeconfig '{{.path}}'", out.V{"context": machineName, "path": kubeconfigPath})
 	}
 
 	if err := cmdcfg.Unset(config.ProfileName); err != nil {
