@@ -34,13 +34,13 @@ var (
 
 const (
 	// DefaultKubernetesVersion is the default Kubernetes version
-	DefaultKubernetesVersion = "v1.36.2"
+	DefaultKubernetesVersion = "v1.37.3"
 	// NewestKubernetesVersion is the newest Kubernetes version to test against
 	// NOTE: You may need to update coreDNS & etcd versions in pkg/minikube/bootstrapper/images/images.go
-	NewestKubernetesVersion = "v1.36.2"
+	NewestKubernetesVersion = "v1.38.0-rc.0"
 	// OldestKubernetesVersion is the oldest Kubernetes version to test against
-	// TODO: upodate to 6 releases before from DefaultKubernetesVersion
-	OldestKubernetesVersion = "v1.28.0"
+	// TODO: update to 3 releases before DefaultKubernetesVersion
+	OldestKubernetesVersion = "v1.35.0"
 
 	// NoKubernetesVersion is the version used when users does NOT want to install kubernetes
 	NoKubernetesVersion = "v0.0.0"
@@ -67,8 +67,6 @@ const (
 	Docker = "docker"
 	// DefaultContainerRuntime is our default container runtime
 	DefaultContainerRuntime = ""
-	// DefaultContainerRuntimeChangeWarning is shown when the default runtime will change.
-	DefaultContainerRuntimeChangeWarning = `Starting v1.39.0, minikube will default to "containerd" container runtime. See #21973 for more info.`
 
 	// cgroup drivers
 	DefaultCgroupDriver  = "systemd"

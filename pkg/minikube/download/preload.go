@@ -48,6 +48,8 @@ const (
 	PreloadBucket     = "minikube-preloaded-volume-tarballs"
 	PreloadGitHubOrg  = "kubernetes-sigs"
 	PreloadGitHubRepo = "minikube-preloads"
+	// TestPreloadsEnv overrides the preload cache directory for integration tests only.
+	TestPreloadsEnv = "MINIKUBE_TEST_PRELOADS"
 )
 
 type preloadSource string
@@ -84,6 +86,9 @@ func TarballName(k8sVersion, containerRuntime string) string {
 
 // returns target dir for all cached items related to preloading
 func targetDir() string {
+	if dir := os.Getenv(TestPreloadsEnv); dir != "" {
+		return dir
+	}
 	return localpath.MakeMiniPath("cache", "preloaded-tarball")
 }
 
@@ -233,7 +238,10 @@ func PreloadExists(k8sVersion, containerRuntime, driverName string, forcePreload
 
 var checkPreloadExists = PreloadExists
 
-// Preload caches the preloaded images tarball on the host machine
+// Preload caches the preloaded images tarball on the host machine.
+// Its availability check can update the in-memory preload state with the result
+// and source. After a successful download, Preload records the selected source
+// and marks the preload available.
 func Preload(k8sVersion, containerRuntime, driverName string) error {
 	targetPath := TarballPath(k8sVersion, containerRuntime)
 	targetLock := targetPath + ".lock"
@@ -264,6 +272,20 @@ func Preload(k8sVersion, containerRuntime, driverName string) error {
 	if ok && state.source != preloadSourceNone {
 		source = state.source
 	}
+	if err := downloadPreload(k8sVersion, containerRuntime, source, targetPath); err != nil {
+		return err
+	}
+
+	// If the download was successful, mark off that the preload exists in the cache.
+	setPreloadState(k8sVersion, containerRuntime, preloadState{exists: true, source: source})
+	return nil
+}
+
+// downloadPreload writes the tarball to targetPath on success. It may leave
+// staging files on failure: targetPath + ".download", or uniquely named temporary
+// files if checksum lookup fails. The caller must hold the download lock for
+// targetPath + ".lock" and is responsible for updating preload state.
+func downloadPreload(k8sVersion, containerRuntime string, source preloadSource, targetPath string) error {
 	url := remoteTarballURL(k8sVersion, containerRuntime, source)
 	klog.Infof("Downloading preload from %s", url)
 	var checksum []byte
@@ -274,6 +296,9 @@ func Preload(k8sVersion, containerRuntime, driverName string) error {
 	if chksErr != nil {
 		klog.Warningf("No checksum for preloaded tarball for k8s version %s: %v", k8sVersion, chksErr)
 		realPath = targetPath
+		if err := os.MkdirAll(targetDir(), 0o755); err != nil {
+			return fmt.Errorf("creating preload cache dir: %w", err)
+		}
 		tmp, err := os.CreateTemp(targetDir(), TarballName(k8sVersion, containerRuntime)+".*")
 		if err != nil {
 			return fmt.Errorf("tempfile: %w", err)
@@ -299,8 +324,6 @@ func Preload(k8sVersion, containerRuntime, driverName string) error {
 		}
 	}
 
-	// If the download was successful, mark off that the preload exists in the cache.
-	setPreloadState(k8sVersion, containerRuntime, preloadState{exists: true, source: source})
 	return nil
 }
 

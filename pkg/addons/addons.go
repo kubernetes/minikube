@@ -108,6 +108,8 @@ func preStartMessages(name, value string) {
 		out.Styled(style.Warning, "The OLM addon has stopped working, for more details visit: https://github.com/operator-framework/operator-lifecycle-manager/issues/2534")
 	case "nvidia-gpu-device-plugin":
 		out.Styled(style.Warning, "The nvidia-gpu-device-plugin addon is deprecated and it's functionality is merged inside of nvidia-device-plugin addon. It will be removed in a future release. Please use the nvidia-device-plugin addon instead. For more details, visit: https://github.com/kubernetes/minikube/issues/19114.")
+	case "ingress":
+		out.Styled(style.Warning, "The ingress (ingress-nginx) addon is deprecated and unmaintained upstream. Please use the traefik addon instead: 'minikube addons enable traefik'. For more details, visit: https://minikube.sigs.k8s.io/docs/handbook/addons/traefik")
 	}
 }
 
@@ -156,6 +158,13 @@ kubectl get secret $SECRET --namespace headlamp --template=\{\{.data.token\}\} |
 		out.Styled(style.Tip, `To access YAKD - Kubernetes Dashboard, wait for Pod to be ready and run the following command:
 
 	minikube{{.profileArg}} service yakd-dashboard -n yakd-dashboard
+`, out.V{"profileArg": tipProfileArg})
+	case "traefik":
+		out.Styled(style.Tip, `To open the Traefik dashboard:
+
+	minikube{{.profileArg}} addons open traefik
+
+    For more information see https://minikube.sigs.k8s.io/docs/handbook/addons/traefik
 `, out.V{"profileArg": tipProfileArg})
 	}
 }
@@ -452,15 +461,10 @@ func enableOrDisableAddonInternal(cc *config.ClusterConfig, addon *assets.Addon,
 	}
 
 	if addon.HelmChart != nil {
-		err := helmInstallBinary(addon, runner)
-		if err != nil {
-			return err
-		}
-
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
 		cmd := helmUninstallOrInstall(ctx, addon.HelmChart, enable)
-		_, err = runner.RunCmd(cmd)
+		_, err := runner.RunCmd(cmd)
 		return err
 	}
 

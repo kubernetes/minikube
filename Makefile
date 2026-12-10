@@ -14,8 +14,8 @@
 
 # Bump these on release - and please check ISO_VERSION for correctness.
 VERSION_MAJOR ?= 1
-VERSION_MINOR ?= 38
-VERSION_BUILD ?= 1
+VERSION_MINOR ?= 39
+VERSION_BUILD ?= 0
 RAW_VERSION=$(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_BUILD)
 VERSION ?= v$(RAW_VERSION)
 
@@ -24,7 +24,7 @@ KIC_VERSION ?= $(shell grep -E "Version =" pkg/drivers/kic/types.go | cut -d \" 
 HUGO_VERSION ?= $(shell grep -E "HUGO_VERSION = \"" netlify.toml | cut -d \" -f2)
 
 # Default to .0 for higher cache hit rates, as build increments typically don't require new ISO versions
-ISO_VERSION ?= v1.38.0-1782507637-23218
+ISO_VERSION ?= v1.39.0-1796601637-24205
 
 # Dashes are valid in semver, but not Linux packaging. Use ~ to delimit alpha/beta
 DEB_VERSION ?= $(subst -,~,$(RAW_VERSION))
@@ -35,15 +35,15 @@ RPM_REVISION ?= 0
 
 # used by hack/jenkins/release_build_and_upload.sh, see also BUILD_IMAGE below
 # update this only by running `make update-golang-version`
-GO_VERSION ?= 1.26.2
+GO_VERSION ?= 1.27.4
 # set GOTOOLCHAIN to GO_VERSION to override any toolchain version specified in
 # go.mod (ref: https://go.dev/doc/toolchain#GOTOOLCHAIN)
 export GOTOOLCHAIN := go$(GO_VERSION)
 # update this only by running `make update-golang-version`
-GO_K8S_VERSION_PREFIX ?= v1.36.0
+GO_K8S_VERSION_PREFIX ?= v1.38.0
 
 INSTALL_SIZE ?= $(shell du out/minikube-windows-amd64.exe | cut -f1)
-BUILDROOT_BRANCH ?= 2025.02.14
+BUILDROOT_BRANCH ?= 2025.02.16
 GOLANG_OPTIONS = GOWORK=off GO_VERSION=$(GO_VERSION)
 BUILDROOT_OPTIONS = BR2_EXTERNAL=../../deploy/iso/minikube-iso $(GOLANG_OPTIONS)
 REGISTRY ?= gcr.io/k8s-minikube
@@ -71,15 +71,11 @@ MINIKUBE_RELEASES_URL=https://github.com/kubernetes/minikube/releases/download
 
 # latest from https://github.com/golangci/golangci-lint/releases
 # update this only by running `make update-golint-version`
-GOLINT_VERSION ?= v2.12.2
+GOLINT_VERSION ?= v2.15.0
 # see https://golangci-lint.run/docs/configuration/file/ for config details
 GOLINT_CONFIG ?= .golangci.yaml
 # Set this to --verbose to see details about the linters and formatters used
 GOLINT_VERBOSE ?=
-# Limit number of default jobs, to avoid the CI builds running out of memory
-GOLINT_JOBS ?= 4
-# see https://github.com/golangci/golangci-lint#memory-usage-of-golangci-lint
-GOLINT_GOGC ?= 100
 # options for lint (golangci-lint)
 GOLINT_OPTIONS = \
 	  --max-issues-per-linter 0 --max-same-issues 0 \
@@ -269,7 +265,7 @@ out/e2e-windows-amd64.exe: out/e2e-windows-amd64
 minikube-iso-amd64: minikube-iso-x86_64
 minikube-iso-arm64: minikube-iso-aarch64
 
-minikube-iso-%: iso-prepare-% out/auto-pause-% # build minikube iso
+minikube-iso-%: iso-source-% out/auto-pause-% # build minikube iso
 	cp out/auto-pause-$* deploy/iso/minikube-iso/board/minikube/$*/rootfs-overlay/usr/bin/auto-pause
 	$(MAKE) -C $(BUILD_DIR)/buildroot $(BUILDROOT_OPTIONS) O=$(BUILD_DIR)/buildroot/output-$* host-go
 	$(MAKE) -C $(BUILD_DIR)/buildroot $(BUILDROOT_OPTIONS) O=$(BUILD_DIR)/buildroot/output-$*
@@ -279,6 +275,12 @@ minikube-iso-%: iso-prepare-% out/auto-pause-% # build minikube iso
         else \
                 mv $(BUILD_DIR)/buildroot/output-x86_64/images/rootfs.iso9660 $(BUILD_DIR)/minikube-amd64.iso; \
         fi;
+
+# Download every selected tarball before compiling so missing mirrors fail
+# immediately instead of after hours of ISO package builds.
+.PHONY: iso-source-%
+iso-source-%: iso-prepare-%
+	$(MAKE) -C $(BUILD_DIR)/buildroot $(BUILDROOT_OPTIONS) O=$(BUILD_DIR)/buildroot/output-$* source
 
 .PHONY: iso-prepare-%
 iso-prepare-%: buildroot
@@ -375,7 +377,7 @@ endif
 
 .PHONY: test
 test: ## Trigger minikube test
-	MINIKUBE_LDFLAGS="${MINIKUBE_LDFLAGS}" ./test.sh
+	MINIKUBE_LDFLAGS="${MINIKUBE_LDFLAGS}" MINIKUBE_BUILD_TAGS="$(MINIKUBE_BUILD_TAGS)" ./test.sh
 
 .PHONY: generate-docs
 generate-docs: update-translations out/minikube ## Automatically generate commands documentation.
@@ -465,7 +467,7 @@ gofmt: ## Run go fmt and list the files differs from gofmt's
 
 .PHONY: vet
 vet: ## Run go vet
-	@go vet $(SOURCE_PACKAGES)
+	@go vet -tags "$(MINIKUBE_BUILD_TAGS)" $(SOURCE_PACKAGES)
 
 .PHONY: imports
 imports: ## Run goimports and modify files in place
@@ -491,20 +493,29 @@ out/linters/golangci-lint-$(GOLINT_VERSION):
 	os=$$(go env GOOS); \
 	arch=$$(go env GOARCH); \
 	name="golangci-lint-$${version}-$${os}-$${arch}"; \
-	archive="out/linters/$${name}.tar.gz"; \
 	checksums="out/linters/golangci-lint-$${version}-checksums.txt"; \
-	curl -sfL -o "$${archive}" "https://github.com/golangci/golangci-lint/releases/download/$(GOLINT_VERSION)/$${name}.tar.gz"; \
+	if [ "$${os}" = "windows" ]; then \
+		ext="zip"; \
+		suffix=".exe"; \
+	else \
+		ext="tar.gz"; \
+		suffix=""; \
+	fi; \
+	archive="out/linters/$${name}.$${ext}"; \
 	curl -sfL -o "$${checksums}" "https://github.com/golangci/golangci-lint/releases/download/$(GOLINT_VERSION)/golangci-lint-$${version}-checksums.txt"; \
-	want=$$(awk -v file="$${name}.tar.gz" '$$2 == file { print $$1; exit }' "$${checksums}"); \
-	test -n "$${want}"; \
+	curl -sfL -o "$${archive}" "https://github.com/golangci/golangci-lint/releases/download/$(GOLINT_VERSION)/$${name}.$${ext}"; \
+	want=$$(awk -v file="$${name}.$${ext}" '$$2 == file { print $$1; exit }' "$${checksums}"); \
 	got=$$(openssl sha256 "$${archive}" | awk '{print $$2}'); \
-	test "$${want}" = "$${got}"; \
+	test -n "$${want}" && test "$${want}" = "$${got}"; \
 	tmpdir=$$(mktemp -d); \
-	tar -xzf "$${archive}" -C "$${tmpdir}"; \
-	mv "$${tmpdir}/$${name}/golangci-lint" "$@"; \
-	chmod +x "$@"; \
+	if [ "$${os}" = "windows" ]; then \
+		unzip -q "$${archive}" -d "$${tmpdir}"; \
+	else \
+		tar -xzf "$${archive}" -C "$${tmpdir}"; \
+		chmod +x "$${tmpdir}/$${name}/golangci-lint"; \
+	fi; \
+	mv "$${tmpdir}/$${name}/golangci-lint$${suffix}" "$@"; \
 	rm -rf "$${tmpdir}" "$${archive}" "$${checksums}"
-
 # this one is meant for local use
 .PHONY: lint
 ifeq ($(MINIKUBE_BUILD_IN_DOCKER),y)
@@ -519,12 +530,6 @@ endif
 .PHONY: lint-max
 lint-max: out/linters/golangci-lint-$(GOLINT_VERSION) ## Run lint
 	./out/linters/golangci-lint-$(GOLINT_VERSION) run ${GOLINT_OPTIONS} --config .golangci.max.yaml ./...
-
-# lint-ci is slower version of lint and is meant to be used in ci (travis) to avoid out of memory leaks.
-.PHONY: lint-ci
-lint-ci: out/linters/golangci-lint-$(GOLINT_VERSION) ## Run lint-ci
-	GOGC=${GOLINT_GOGC} ./out/linters/golangci-lint-$(GOLINT_VERSION) run \
-	--concurrency ${GOLINT_JOBS} ${GOLINT_OPTIONS} ./...
 
 .PHONY: reportcard
 reportcard: ## Run goreportcard for minikube
@@ -638,8 +643,8 @@ out/minikube-installer.exe: out/minikube-windows-amd64.exe
 	rm -rf out/windows_tmp
 
 .PHONY: check-release
-check-release: ## Execute go test
-	go test -timeout 42m -v ./deploy/minikube/release_sanity_test.go
+check-release: ## Verify release checksums for $(VERSION) in releases JSON
+	go test -v ./deploy/minikube/release_sanity_test.go -run '//$(subst .,\.,$(VERSION))$$'
 
 buildroot-image: $(ISO_BUILD_IMAGE) # convenient alias to build the docker container
 $(ISO_BUILD_IMAGE): deploy/iso/minikube-iso/Dockerfile
@@ -801,8 +806,13 @@ out/hugo/hugo:
 	test -d out/hugo || git clone https://github.com/gohugoio/hugo.git out/hugo
 	(cd out/hugo && git fetch origin && git checkout $(HUGO_VERSION) && go build --tags extended)
 
+.PHONY: site-build
+site-build: site/themes/docsy/assets/vendor/bootstrap/package.js out/hugo/hugo ## Build the documentation site
+	(cd site && npm install --no-audit --no-fund)
+	(cd site && PATH="$$PWD/node_modules/.bin:$$PATH" ../out/hugo/hugo --logLevel warn)
+
 .PHONY: site
-site: site/themes/docsy/assets/vendor/bootstrap/package.js out/hugo/hugo ## Serve the documentation site to localhost
+site: site-build ## Serve the documentation site to localhost
 	(cd site && ../out/hugo/hugo serve \
 	  --disableFastRender \
 	  --navigateToChanged \

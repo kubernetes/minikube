@@ -4,8 +4,8 @@
 #
 ################################################################################
 
-BUILDKIT_BIN_VERSION = v0.29.0
-BUILDKIT_BIN_COMMIT = 8543ce4428265d547cb009e5ad62348284497a88
+BUILDKIT_BIN_VERSION = v0.35.1
+BUILDKIT_BIN_COMMIT = 412cc86ad3c4252b82e929f9b1b1ad167376ded8
 BUILDKIT_BIN_SITE = https://github.com/moby/buildkit/releases/download/$(BUILDKIT_BIN_VERSION)
 BUILDKIT_BIN_SOURCE = buildkit-$(BUILDKIT_BIN_VERSION).linux-amd64.tar.gz
 

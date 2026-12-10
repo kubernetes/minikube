@@ -41,25 +41,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: qemu-docker-macos-15-x86
-            driver: qemu
-            os: macos-15-intel
-            start_flags: --network socket_vmnet --force
-            sudo: "sudo"
-          - name: vfkit-docker-macos-15-x86
+          - name: vfkit-containerd-macos-15-x86
             driver: vfkit
             os: macos-15-intel
-            start_flags: --network vmnet-shared --force
+            start_flags: --network vmnet-shared --force --container-runtime=containerd
             sudo: "sudo"
-          - name: docker-docker-ubuntu-24.04-x86
+          - name: docker-containerd-ubuntu-24.04-x86
             driver: docker
             os: ubuntu-24.04
-            start_flags: ""
+            start_flags: --container-runtime=containerd
             sudo: ""
-          - name: docker-docker-ubuntu-24.04-arm
+          - name: docker-containerd-ubuntu-24.04-arm
             driver: docker
             os: ubuntu-24.04-arm
-            start_flags: ""
+            start_flags: --container-runtime=containerd
             sudo: ""
     steps:
       - id: info-block
@@ -73,9 +68,9 @@ jobs:
           sudo mdutil -a -i off
           # Erase Existing Indexes
           sudo mdutil -E /
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         timeout-minutes: 1
-      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         timeout-minutes: 8
         with:
           go-version-file: go.mod
@@ -100,12 +95,6 @@ jobs:
         run: |
           brew install vfkit
           curl -fsSL https://github.com/minikube-machine/vmnet-helper/releases/latest/download/install.sh | sudo VMNET_INTERACTIVE=0 bash
-      - name: Install qemu and socket_vmnet (macos)
-        timeout-minutes: 6
-        if: contains(matrix.os, 'macos') && matrix.driver == 'qemu'
-        run: |
-          brew install qemu socket_vmnet
-          HOMEBREW=$(which brew) && sudo ${HOMEBREW} services start socket_vmnet
       - name: Inspect host before test (macos)
         timeout-minutes: 1
         if: contains(matrix.os, 'macos')

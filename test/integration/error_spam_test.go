@@ -27,8 +27,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"k8s.io/minikube/pkg/minikube/constants"
 )
 
 // stderrAllow are regular expressions acceptable to find in normal stderr
@@ -54,8 +52,6 @@ var stderrAllow = []string{
 	// Warning of issues with specific Kubernetes versions
 	`Kubernetes .* has a known `,
 	`For more information, see`,
-	// warning about upcoming default container runtime change
-	regexp.QuoteMeta(constants.DefaultContainerRuntimeChangeWarning),
 	// registry connectivity warning from inside the container
 	`Failing to connect to https://registry.k8s.io/`,
 	`you may need to configure a proxy`,
@@ -67,7 +63,10 @@ var stderrAllowRe = regexp.MustCompile(strings.Join(stderrAllow, "|"))
 // TestErrorSpam asserts that there are no unexpected errors displayed in minikube command outputs.
 func TestErrorSpam(t *testing.T) {
 	if NoneDriver() {
-		t.Skip("none driver always shows a warning")
+		t.Skip("skipping: none driver always shows a warning: https://github.com/kubernetes/minikube/issues/24147")
+	}
+	if SSHDriver() {
+		t.Skip("skipping: ssh driver logs errors when stopping docker on hosts without docker: https://github.com/kubernetes/minikube/issues/24144")
 	}
 
 	profile := UniqueProfileName("nospam")

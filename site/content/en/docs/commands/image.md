@@ -53,7 +53,7 @@ minikube image build PATH | URL | - [flags]
 
 ### Examples
 
-```
+```shell
 minikube image build .
 ```
 
@@ -148,7 +148,7 @@ minikube image load IMAGE | ARCHIVE | - [flags]
 
 ### Examples
 
-```
+```shell
 minikube image load image
 minikube image load image.tar
 ```
@@ -206,10 +206,8 @@ minikube image ls [flags]
 
 ### Examples
 
-```
-
-$ minikube image ls
-
+```shell
+minikube image ls
 ```
 
 ### Options
@@ -258,10 +256,8 @@ minikube image pull [flags]
 
 ### Examples
 
-```
-
-$ minikube image pull busybox
-
+```shell
+minikube image pull busybox
 ```
 
 ### Options inherited from parent commands
@@ -304,10 +300,8 @@ minikube image push [flags]
 
 ### Examples
 
-```
-
-$ minikube image push busybox
-
+```shell
+minikube image push busybox
 ```
 
 ### Options inherited from parent commands
@@ -354,12 +348,10 @@ minikube image rm IMAGE [IMAGE...] [flags]
 
 ### Examples
 
-```
+```shell
+minikube image rm image busybox
 
-$ minikube image rm image busybox
-
-$ minikube image unload image busybox
-
+minikube image unload image busybox
 ```
 
 ### Options inherited from parent commands
@@ -402,7 +394,7 @@ minikube image save IMAGE [ARCHIVE | -] [flags]
 
 ### Examples
 
-```
+```shell
 minikube image save image
 minikube image save image image.tar
 ```
@@ -458,10 +450,8 @@ minikube image tag [flags]
 
 ### Examples
 
-```
-
-$ minikube image tag source target
-
+```shell
+minikube image tag source target
 ```
 
 ### Options inherited from parent commands

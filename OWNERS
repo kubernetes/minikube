@@ -5,7 +5,10 @@ reviewers:
   - prezha
   - comradeprogrammer
   - nirs
+  - spowelljr
+  - bobsira
 approvers:
+  - sig-cluster-lifecycle-leads
   - medyagh
   - prezha
   - comradeprogrammer
@@ -21,4 +24,3 @@ emeritus_approvers:
   - tstromberg
   - sharifelgamal
   - afbjorklund
-  - spowelljr

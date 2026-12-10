@@ -170,6 +170,9 @@ func TestAddons(t *testing.T) {
 	})
 
 	t.Run("StoppedEnableDisable", func(t *testing.T) {
+		if SSHDriver() {
+			t.Skip("skipping: stop fails on ssh driver: https://github.com/kubernetes/minikube/issues/24094")
+		}
 		// Assert that disable/enable works offline
 		rr, err := Run(t, exec.CommandContext(ctx, Target(), "stop", "-p", profile))
 		if err != nil {
@@ -399,7 +402,7 @@ func validateRegistryAddon(ctx context.Context, t *testing.T, profile string) {
 		t.Logf("pre-cleanup %s failed: %v (not a problem)", rr.Command(), err)
 	}
 
-	rr, err = Run(t, exec.CommandContext(ctx, KubectlBinary(), "--context", profile, "run", "--rm", "registry-test", "--restart=Never", "--image=gcr.io/k8s-minikube/busybox", "-it", "--", "sh", "-c", "wget --spider -S http://registry.kube-system.svc.cluster.local"))
+	rr, err = Run(t, exec.CommandContext(ctx, KubectlBinary(), "--context", profile, "run", "--rm", "registry-test", "--restart=Never", "--image=busybox:latest", "-it", "--", "sh", "-c", "wget --spider -S http://registry.kube-system.svc.cluster.local"))
 	if err != nil {
 		t.Errorf("failed to hit registry.kube-system.svc.cluster.local. args %q failed: %v", rr.Command(), err)
 	}

@@ -36,6 +36,7 @@ func TestDownload(t *testing.T) {
 	t.Run("PreloadNotExists", testPreloadNotExists)
 	t.Run("PreloadExistsCaching", testPreloadExistsCaching)
 	t.Run("PreloadWithCachedSizeZero", testPreloadWithCachedSizeZero)
+	t.Run("DownloadPreloadWithoutChecksum", testDownloadPreloadWithoutChecksum)
 }
 
 // Returns a mock function that sleeps before incrementing `downloadsCounter` and creates the requested file.
@@ -48,26 +49,23 @@ func mockSleepDownload(downloadsCounter *int) func(src, dst string) error {
 	}
 }
 
-//	point each subtest at an isolated MINIKUBE_HOME, pre-create the preload cache directory,
-//
-// and automatically restore the global download/preload mocks after each run.
-// Applied the helper across all download-related tests
+// setupTestMiniHome gives each test a fresh MINIKUBE_HOME without creating the
+// cache directory and restores the shared download/preload mocks afterward.
 func setupTestMiniHome(t *testing.T) {
 	t.Helper()
 	tmpHome := t.TempDir()
 	t.Setenv(localpath.MinikubeHome, tmpHome)
-	if err := os.MkdirAll(targetDir(), 0o755); err != nil {
-		t.Fatalf("failed to create preload cache dir: %v", err)
-	}
 	origDownloadMock := DownloadMock
 	origCheckCache := checkCache
 	origCheckPreloadExists := checkPreloadExists
 	origGetChecksumGCS := getChecksumGCS
+	origGetChecksumGithub := getChecksumGithub
 	t.Cleanup(func() {
 		DownloadMock = origDownloadMock
 		checkCache = origCheckCache
 		checkPreloadExists = origCheckPreloadExists
 		getChecksumGCS = origGetChecksumGCS
+		getChecksumGithub = origGetChecksumGithub
 	})
 }
 
@@ -285,5 +283,39 @@ func testPreloadWithCachedSizeZero(t *testing.T) {
 
 	if downloadNum != 1 {
 		t.Errorf("Expected only 1 download attempt but got %v!", downloadNum)
+	}
+}
+
+// A failed checksum lookup must not prevent caching a preload on a fresh install
+// where the preload cache directory does not exist yet.
+func testDownloadPreloadWithoutChecksum(t *testing.T) {
+	setupTestMiniHome(t)
+	targetPath := TarballPath(constants.DefaultKubernetesVersion, constants.Containerd)
+
+	getChecksumGithub = func(_, _ string) ([]byte, error) {
+		return nil, errors.New("403 API rate limit exceeded")
+	}
+
+	const contents = "preload data"
+	DownloadMock = func(_, dst string) error {
+		return os.WriteFile(dst, []byte(contents), 0o600)
+	}
+
+	err := downloadPreload(
+		constants.DefaultKubernetesVersion,
+		constants.Containerd,
+		preloadSourceGitHub,
+		targetPath,
+	)
+	if err != nil {
+		t.Fatalf("downloadPreload failed: %v", err)
+	}
+
+	got, err := os.ReadFile(targetPath)
+	if err != nil {
+		t.Fatalf("failed to read cached preload: %v", err)
+	}
+	if string(got) != contents {
+		t.Errorf("cached preload = %q, want %q", got, contents)
 	}
 }

@@ -21,10 +21,10 @@ minikube start --help
 
 minikube allows users to persistently store new default values to be used across all profiles, using the `minikube config` command. This is done providing a property name, and a property value.
 
-For example, to persistently configure minikube to use hyperkit:
+For example, to persistently configure minikube to use vfkit:
 
 ```shell
-minikube config set driver hyperkit
+minikube config set driver vfkit
 ```
 
 You can get a complete list of configurable fields using:
@@ -50,10 +50,10 @@ This flag is repeated, so you can pass it several times with several different v
 By default, minikube installs the latest stable version of Kubernetes that was available at the time of the minikube release. You may select a different Kubernetes release by using the `--kubernetes-version` flag, for example:
 
 ```shell
-minikube start --kubernetes-version=v1.34.0
+minikube start --kubernetes-version=<k8sversion>
 ```
 
-minikube follows the [Kubernetes Version and Version Skew Support Policy](https://kubernetes.io/docs/setup/version-skew-policy/), so we guarantee support for the latest build for the last 3 minor Kubernetes releases. When practical, minikube aims to support older releases as well so that users can emulate legacy environments.
+minikube follows the [Kubernetes Version and Version Skew Support Policy](https://kubernetes.io/docs/setup/version-skew-policy/), supporting the latest build for the last 3 minor Kubernetes releases. Users who need older Kubernetes releases can use an older minikube version.
 
 For up to date information on supported versions, see `OldestKubernetesVersion` and `NewestKubernetesVersion` in [constants.go](https://github.com/kubernetes/minikube/blob/master/pkg/minikube/constants/constants.go)
 
@@ -89,11 +89,11 @@ minikube start --extra-config=kubeadm.ignore-preflight-errors=SystemVerification
 
 ## Runtime configuration
 
-The default container runtime in minikube is [Docker]({{<ref "/docs/runtimes/docker">}}).
+The default container runtime in minikube is [containerd]({{<ref "/docs/runtimes/containerd">}}).
 
 Depending on specific factors like the driver you choose, there may be recommendations of a preferred container runtime, see [drivers page]({{<ref "/docs/drivers">}}) for details.
 
-You can select container runtime explicitly by using:
+You can select a container runtime explicitly, for example Docker:
 
 ```shell
 minikube start --container-runtime=docker

@@ -26,7 +26,7 @@ minikube start
 
 ```
 😄  minikube v1.12.0 on Darwin 10.15.5
-✨  Automatically selected the docker driver. Other choices: hyperkit, virtualbox
+✨  Automatically selected the docker driver. Other choices: virtualbox
 👍  Starting control plane node minikube in cluster minikube
 🔥  Creating docker container (CPUs=2, Memory=3892MB) ...
 🐳  Preparing Kubernetes v1.18.3 on Docker 19.03.2 ...
@@ -65,7 +65,13 @@ kubectl apply -f test.yaml
 deployment.apps/pytest created
 ```
 
-Everything should work as expected. You can run `kubectl describe` on your pods to see the environment variables we inject.
+Wait for the rollout to finish and the deployment to become ready:
+
+```shell
+kubectl rollout status deployment/pytest
+```
+
+Once the rollout is complete, everything should work as expected. You can run `kubectl describe` on your pods to see the environment variables we inject.
 
 As explained in the output above, if you have a pod you don't want to inject with your credentials, all you need to do is add the `gcp-auth-skip-secret` label:
 <pre>
@@ -86,8 +92,8 @@ spec:
     spec:
       containers:
       - name: py-test
-        imagePullPolicy: Never
-        image: local-pytest
+        imagePullPolicy: IfNotPresent
+        image: registry.k8s.io/e2e-test-images/agnhost:2.45
         ports:
           - containerPort: 80
 </pre>
