@@ -84,17 +84,22 @@ func TestListProfiles(t *testing.T) {
 }
 
 func TestListProfilesWithInvalidKubeconfig(t *testing.T) {
+	invalidKubeconfig := "not: [valid\n"
+
 	miniDir, err := filepath.Abs("./testdata/profile/.minikube")
 	if err != nil {
 		t.Fatalf("error getting dir path for ./testdata/profile/.minikube: %v", err)
 	}
 
 	tmpDir := t.TempDir()
-	kubeconfig := filepath.Join(tmpDir, "invalid-kubeconfig")
-	if err := os.WriteFile(kubeconfig, []byte("not: [valid\n"), 0600); err != nil {
+	kubeconfigPath := filepath.Join(tmpDir, "kubeconfig")
+	if err := os.WriteFile(kubeconfigPath, []byte(invalidKubeconfig), 0600); err != nil {
 		t.Fatalf("failed to write invalid kubeconfig: %v", err)
 	}
-	val, inv, err := listProfiles(kubeconfig, nil, miniDir)
+	// ListProfiles must list all profiles even when KUBECONFIG points to an invalid file.
+	t.Setenv("KUBECONFIG", kubeconfigPath)
+
+	val, inv, err := listProfiles(nil, miniDir)
 	if err != nil {
 		t.Fatalf("ListProfiles returned unexpected error: %v", err)
 	}
@@ -104,12 +109,6 @@ func TestListProfilesWithInvalidKubeconfig(t *testing.T) {
 	}
 	if len(inv) != 3 {
 		t.Fatalf("ListProfiles invalid profile count = %d, expected 3", len(inv))
-	}
-
-	for _, p := range val {
-		if p.ActiveKubeContext {
-			t.Errorf("expected profile %q not to be marked as active kubecontext", p.Name)
-		}
 	}
 }
 
