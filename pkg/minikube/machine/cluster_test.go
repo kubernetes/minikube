@@ -87,6 +87,16 @@ func (d *failingStartMockDriver) Start() error {
 	return errors.New("injected start failure")
 }
 
+type countingCreateMockAPI struct {
+	*tests.MockAPI
+	creates int
+}
+
+func (api *countingCreateMockAPI) Create(h *host.Host) error {
+	api.creates++
+	return api.MockAPI.Create(h)
+}
+
 type failingStopMockDriver struct {
 	*tests.MockDriver
 }
@@ -191,50 +201,48 @@ func TestStartHostExists(t *testing.T) {
 
 func TestStartHostErrMachineNotExist(t *testing.T) {
 	tests.MakeTempDir(t)
-
 	download.DownloadMock = download.CreateDstDownloadMock
-
 	RegisterMockDriver(t)
-	api := tests.NewMockAPI(t)
-	// Create an incomplete host with machine does not exist error(i.e. User Interrupt Cancel)
+	api := &countingCreateMockAPI{MockAPI: tests.NewMockAPI(t)}
 	api.NotExistError = true
-	h, err := createHost(api, &defaultClusterConfig, &config.Node{Name: "minikube"})
+	original, err := createHost(api, &defaultClusterConfig, &config.Node{Name: "minikube"})
 	if err != nil {
-		t.Fatalf("Error creating host: %v", err)
+		t.Fatalf("create incomplete host: %v", err)
 	}
-
-	md := &tests.MockDetector{Provisioner: &tests.MockProvisioner{}}
-	provision.SetDetector(md)
-
+	if _, err := original.Driver.GetState(); !errors.Is(err, constants.ErrMachineMissing) {
+		t.Fatalf("initial host state error = %v, want missing machine", err)
+	}
+	provision.SetDetector(&tests.MockDetector{Provisioner: &tests.MockProvisioner{}})
 	mc := defaultClusterConfig
-	mc.Name = h.Name
-
-	n := config.Node{Name: h.Name}
-
-	// This should pass with creating host, while machine does not exist.
-	h, _, err = StartHost(api, &mc, &n)
-	if err != nil {
-		if err != constants.ErrMachineMissing {
-			t.Fatalf("Error starting host: %v", err)
-		}
+	mc.Name = original.Name
+	n := mc.Nodes[0]
+	if got := config.MachineName(mc, n); got != original.Name {
+		t.Fatalf("machine name = %q, want existing host %q", got, original.Name)
+	}
+	h, exists, err := StartHost(api, &mc, &n)
+	if err != nil || !exists {
+		t.Fatalf("recover host: exists = %t, error = %v", exists, err)
+	}
+	if h == nil || h == original || api.creates != 2 {
+		t.Fatalf("host was not recreated: original = %p, recovered = %p, creates = %d", original, h, api.creates)
+	}
+	if _, ok := api.Hosts[original.Name]; ok && original.Name != h.Name {
+		t.Fatalf("old host %q remains in store", original.Name)
+	}
+	if api.Hosts[h.Name] != h {
+		t.Fatal("recreated host was not saved")
+	}
+	if gotState, err := h.Driver.GetState(); err != nil || gotState != state.Running {
+		t.Fatalf("recreated host state = %s, error = %v", gotState, err)
 	}
 
 	mc.Name = h.Name
-	n.Name = h.Name
-
-	n.Name = h.Name
-
-	// Second call. This should pass without calling Create because the host exists already.
-	h, _, err = StartHost(api, &mc, &n)
-	if err != nil {
-		t.Fatalf("Error starting host: %v", err)
+	api.CreateError = true
+	if _, exists, err := StartHost(api, &mc, &n); err != nil || !exists {
+		t.Fatalf("restart recovered host: exists = %t, error = %v", exists, err)
 	}
-
-	if h.Name != viper.GetString("profile") {
-		t.Fatalf("GetMachineName()=%q, want %q", viper.GetString("profile"), h.Name)
-	}
-	if s, _ := h.Driver.GetState(); s != state.Running {
-		t.Fatalf("Machine not started.")
+	if api.creates != 2 {
+		t.Fatalf("unexpected additional create: %d", api.creates)
 	}
 }
 
@@ -387,7 +395,10 @@ func TestStartHostExistingFailureInvalidatesStaleSSHConfig(t *testing.T) {
 func TestStartHostUnknownExistenceIsPreserved(t *testing.T) {
 	t.Setenv(localpath.MinikubeHome, t.TempDir())
 	RegisterMockDriver(t)
-	name := config.MachineName(defaultClusterConfig, config.Node{Name: "minikube"})
+	cfg := defaultClusterConfig
+	cfg.Name = "minikube"
+	node := config.Node{Name: "minikube"}
+	name := config.MachineName(cfg, node)
 	path := filepath.Join(localpath.MachinePath(name), "ssh.config")
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)
@@ -396,9 +407,14 @@ func TestStartHostUnknownExistenceIsPreserved(t *testing.T) {
 		t.Fatal(err)
 	}
 	api := &failingExistsMockAPI{MockAPI: tests.NewMockAPI(t)}
-	_, exists, err := StartHost(api, &defaultClusterConfig, &config.Node{Name: "minikube"})
+	original := &host.Host{Name: name, DriverName: driver.Mock, Driver: &tests.MockDriver{CurrentState: state.Running, T: t}}
+	api.Hosts[name] = original
+	_, exists, err := StartHost(api, &cfg, &node)
 	if err == nil || !exists {
 		t.Fatalf("StartHost() = (_, %t, %v), want conservative existence and an error", exists, err)
+	}
+	if api.Hosts[name] != original {
+		t.Fatal("existing host changed when existence was unknown")
 	}
 	if got, err := os.ReadFile(path); err != nil || string(got) != sshConfigHeader {
 		t.Fatalf("SSH config changed when existence was unknown: %q, %v", got, err)

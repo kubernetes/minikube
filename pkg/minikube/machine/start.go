@@ -68,10 +68,16 @@ var requiredDirectories = []string{
 	vmpath.GuestCertStoreDir,
 }
 
-// StartHost starts a host VM.
+// StartHost starts a host VM. The bool reports whether the host existed before
+// the attempt; on lock or existence-check errors it is conservatively true,
+// because existence is unknown and callers should not delete a preexisting host.
+// An SSH config refresh failure is reported as a warning and does not fail startup.
 func StartHost(api libmachine.API, cfg *config.ClusterConfig, n *config.Node) (*host.Host, bool, error) {
 	machineName := config.MachineName(*cfg, *n)
 
+	// Always acquire the per-machine lifecycle lock before the driver lock.
+	// It serializes start, stop and delete for this machine; the driver lock
+	// also protects driver-wide or per-profile boot and certificate work.
 	lifecycle, err := acquireMachineLifecycleLock(machineName)
 	if err != nil {
 		return nil, true, fmt.Errorf("lifecycle lock: %w", err)
