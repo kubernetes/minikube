@@ -1368,9 +1368,7 @@ func validateFlags(cmd *cobra.Command, drvName string, existing *config.ClusterC
 		}
 	}
 
-	if outputFormat != "text" && outputFormat != "json" {
-		exit.Message(reason.Usage, "Sorry, please set the --output flag to one of the following valid options: [text,json]")
-	}
+	flags.ValidateOutputFormat(outputFormat)
 
 	validateBareMetal(drvName, getContainerRuntime(existing))
 	validateRegistryMirror()

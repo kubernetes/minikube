@@ -176,6 +176,25 @@ func TestErrorJSONOutput(t *testing.T) {
 	last.checkData(t, "message", fmt.Sprintf("The driver 'fail' is not supported on %s/%s", runtime.GOOS, runtime.GOARCH))
 }
 
+// TestInvalidOutputFormat makes sure commands reject an invalid --output value
+func TestInvalidOutputFormat(t *testing.T) {
+	profile := UniqueProfileName("invalid-output")
+	ctx, cancel := context.WithTimeout(context.Background(), Minutes(2))
+	defer Cleanup(t, profile, cancel)
+
+	for _, command := range []string{"stop", "delete", "pause", "unpause"} {
+		t.Run(command, func(t *testing.T) {
+			rr, err := Run(t, exec.CommandContext(ctx, Target(), command, "-p", profile, "--output=yaml"))
+			if err == nil {
+				t.Fatalf("expected failure: args %q", rr.Command())
+			}
+			if rr.ExitCode != reason.ExProgramUsage {
+				t.Errorf("expected exit code %d, got %d: args %q: %s", reason.ExProgramUsage, rr.ExitCode, rr.Command(), rr.Output())
+			}
+		})
+	}
+}
+
 type cloudEvent struct {
 	cloudevents.Event
 	data map[string]string
