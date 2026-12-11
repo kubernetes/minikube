@@ -18,7 +18,6 @@ package common
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -97,30 +96,36 @@ func (d *CommonDriver) SetConfigFromFlags(_ drivers.DriverOptions) error {
 	return nil
 }
 
-func createRawDiskImage(sshKeyPath, diskPath string, diskSizeMb int) error {
+// WriteBootDiskImage writes the boot2docker disk image tar to diskPath,
+// overwriting any existing file.
+func WriteBootDiskImage(sshKeyPath, diskPath string) error {
 	tarBuf, err := mcnutils.MakeDiskImage(sshKeyPath)
 	if err != nil {
 		return fmt.Errorf("make disk image: %w", err)
 	}
 
-	file, err := os.OpenFile(diskPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+	file, err := os.OpenFile(diskPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0644)
 	if err != nil {
-		return fmt.Errorf("open: %w", err)
+		return fmt.Errorf("open %s: %w", diskPath, err)
 	}
-	defer file.Close()
-	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return fmt.Errorf("seek: %w", err)
-	}
-
 	if _, err := file.Write(tarBuf.Bytes()); err != nil {
-		return fmt.Errorf("write tar: %w", err)
+		file.Close()
+		return fmt.Errorf("write tar to %s: %w", diskPath, err)
 	}
 	if err := file.Close(); err != nil {
 		return fmt.Errorf("closing file %s: %w", diskPath, err)
 	}
+	return nil
+}
 
+// CreateRawDiskImage writes the boot2docker disk image tar to diskPath and
+// resizes it to diskSizeMb.
+func CreateRawDiskImage(sshKeyPath, diskPath string, diskSizeMb int) error {
+	if err := WriteBootDiskImage(sshKeyPath, diskPath); err != nil {
+		return err
+	}
 	if err := os.Truncate(diskPath, util.ConvertMBToBytes(diskSizeMb)); err != nil {
-		return fmt.Errorf("truncate: %w", err)
+		return fmt.Errorf("truncate %s: %w", diskPath, err)
 	}
 	return nil
 }
@@ -156,8 +161,8 @@ func MakeDiskImage(d *drivers.BaseDriver, boot2dockerURL string, diskSize int) e
 	diskPath := GetDiskPath(d)
 	klog.Infof("Creating raw disk image: %s...", diskPath)
 	if _, err := os.Stat(diskPath); os.IsNotExist(err) {
-		if err := createRawDiskImage(publicSSHKeyPath(d), diskPath, diskSize); err != nil {
-			return fmt.Errorf("createRawDiskImage(%s): %w", diskPath, err)
+		if err := CreateRawDiskImage(publicSSHKeyPath(d), diskPath, diskSize); err != nil {
+			return fmt.Errorf("CreateRawDiskImage(%s): %w", diskPath, err)
 		}
 		machPath := d.ResolveStorePath(".")
 		if err := fixMachinePermissions(machPath); err != nil {
