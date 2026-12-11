@@ -418,8 +418,8 @@ var (
 	IfBootpdFirewall = Kind{
 		ID:       "IF_BOOTPD_FIREWALL",
 		ExitCode: ExLocalNetworkError,
-		Advice:   translate.T("The VM did not get an IP address from bootpd. The macOS firewall may be blocking bootpd, see the documentation for how to check and fix this."),
-		URL:      "https://minikube.sigs.k8s.io/docs/drivers/qemu/#vardbdhcpd_leases-errors",
+		Advice:   translate.T("Failed to get DHCP lease. See the documentation for more info."),
+		URL:      "https://minikube.sigs.k8s.io/docs/handbook/macos-vmnet/",
 	}
 
 	// minikube failed to cache kubernetes binaries for the current runtime

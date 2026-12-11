@@ -415,9 +415,9 @@ func (d *Driver) setupIP(mac string) error {
 	d.IPAddress, err = dhcp.WaitForLease(mac, 2*time.Minute)
 	if err != nil {
 		if !isBootpdError(err) {
-			return fmt.Errorf("IP address never found in dhcp leases file: %w", err)
+			return fmt.Errorf("failed to find DHCP lease: %w", err)
 		}
-		exit.Error(reason.IfBootpdFirewall, "ip not found", err)
+		exit.Error(reason.IfBootpdFirewall, "failed to find DHCP lease", err)
 	}
 	return nil
 }
