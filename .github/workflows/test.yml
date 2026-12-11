@@ -41,9 +41,9 @@ jobs:
         with:
           go-version: ${{env.GO_VERSION}}
           cache: true
-      - name: Install make (Windows)
+      - name: Install make and unzip (Windows)
         if: startsWith( matrix.os, 'windows-' )
-        run: choco install make --no-progress -y
+        run: choco install make unzip --no-progress -y
         shell: powershell
       - name: Lint
         timeout-minutes: 20
