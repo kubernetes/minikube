@@ -18,8 +18,11 @@ package notify
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
+	"io"
 	"net/http"
+	neturl "net/url"
 	"os"
 	"runtime"
 	"strings"
@@ -38,28 +41,57 @@ import (
 	"k8s.io/minikube/pkg/version"
 )
 
+const (
+	githubHTTPTimeout = 5 * time.Second
+	maxAtomFeedBytes  = 10 << 20 // 10 MiB safety cap for GitHub releases Atom feed
+	releaseTagMarker  = "/releases/tag/"
+)
+
 var (
 	timeLayout              = time.RFC1123
 	lastUpdateCheckFilePath = localpath.MakeMiniPath("last_update_check")
+	githubLatestReleaseURL  = GithubMinikubeLatestReleaseURL
+	githubReleasesAtomURL   = GithubMinikubeReleasesAtomURL
 )
+
+type versionFetcher func() (semver.Version, error)
+type betaVersionFetcher func() (semver.Version, bool, error)
 
 // MaybePrintUpdateTextFromGithub prints update text if needed, from github
 func MaybePrintUpdateTextFromGithub(options *run.CommandOptions) {
-	maybePrintUpdateText(GithubMinikubeReleasesURL, GithubMinikubeBetaReleasesURL, lastUpdateCheckFilePath, options)
+	maybePrintUpdateText(
+		LatestVersionFromGitHub,
+		LatestBetaVersionFromGitHub,
+		lastUpdateCheckFilePath,
+		options,
+	)
 }
 
 // MaybePrintUpdateTextFromAliyunMirror prints update text if needed, from Aliyun mirror
 func MaybePrintUpdateTextFromAliyunMirror(options *run.CommandOptions) {
-	maybePrintUpdateText(GithubMinikubeReleasesAliyunURL, GithubMinikubeBetaReleasesAliyunURL, lastUpdateCheckFilePath, options)
+	maybePrintUpdateText(
+		func() (semver.Version, error) {
+			return latestVersionFromURL(GithubMinikubeReleasesAliyunURL)
+		},
+		func() (semver.Version, bool, error) {
+			ver, err := latestVersionFromURL(GithubMinikubeBetaReleasesAliyunURL)
+			if err != nil {
+				return semver.Version{}, false, err
+			}
+			return ver, true, nil
+		},
+		lastUpdateCheckFilePath,
+		options,
+	)
 }
 
-func maybePrintUpdateText(latestReleasesURL string, betaReleasesURL string, lastUpdatePath string, options *run.CommandOptions) {
-	latestVersion, err := latestVersionFromURL(latestReleasesURL)
-	if err != nil {
-		klog.Warning(err)
+func maybePrintUpdateText(fetchLatest versionFetcher, fetchBeta betaVersionFetcher, lastUpdatePath string, options *run.CommandOptions) {
+	if !shouldCheckURLVersion(lastUpdatePath, options) {
 		return
 	}
-	if !shouldCheckURLVersion(lastUpdatePath, options) {
+	latestVersion, err := fetchLatest()
+	if err != nil {
+		klog.Warning(err)
 		return
 	}
 	localVersion, err := version.GetSemverVersion()
@@ -67,23 +99,26 @@ func maybePrintUpdateText(latestReleasesURL string, betaReleasesURL string, last
 		klog.Warning(err)
 		return
 	}
-	if maybePrintBetaUpdateText(betaReleasesURL, localVersion, latestVersion, lastUpdatePath, options) {
+	if maybePrintBetaUpdateText(fetchBeta, localVersion, latestVersion, lastUpdatePath, options) {
 		return
 	}
 	if localVersion.Compare(latestVersion) >= 0 {
 		return
 	}
-	printUpdateText(latestVersion)
+	printUpdateText(latestVersion, lastUpdatePath)
 }
 
 // maybePrintBetaUpdateText returns true if update text is printed
-func maybePrintBetaUpdateText(betaReleasesURL string, localVersion semver.Version, latestFullVersion semver.Version, lastUpdatePath string, options *run.CommandOptions) bool {
+func maybePrintBetaUpdateText(fetchBeta betaVersionFetcher, localVersion semver.Version, latestFullVersion semver.Version, lastUpdatePath string, options *run.CommandOptions) bool {
 	if !shouldCheckURLBetaVersion(lastUpdatePath, options) {
 		return false
 	}
-	latestBetaVersion, err := latestVersionFromURL(betaReleasesURL)
+	latestBetaVersion, found, err := fetchBeta()
 	if err != nil {
 		klog.Warning(err)
+		return false
+	}
+	if !found {
 		return false
 	}
 	if latestFullVersion.Compare(latestBetaVersion) >= 0 {
@@ -92,25 +127,25 @@ func maybePrintBetaUpdateText(betaReleasesURL string, localVersion semver.Versio
 	if localVersion.Compare(latestBetaVersion) >= 0 {
 		return false
 	}
-	printBetaUpdateText(latestBetaVersion)
+	printBetaUpdateText(latestBetaVersion, lastUpdatePath)
 	return true
 }
 
-func printUpdateTextCommon(ver semver.Version) {
-	if err := writeTimeToFile(lastUpdateCheckFilePath, time.Now().UTC()); err != nil {
+func printUpdateTextCommon(ver semver.Version, lastUpdatePath string) {
+	if err := writeTimeToFile(lastUpdatePath, time.Now().UTC()); err != nil {
 		klog.Errorf("write time failed: %v", err)
 	}
 	url := "https://github.com/kubernetes/minikube/releases/tag/v" + ver.String()
 	out.Styled(style.Celebrate, `minikube {{.version}} is available! Download it: {{.url}}`, out.V{"version": ver, "url": url})
 }
 
-func printUpdateText(ver semver.Version) {
-	printUpdateTextCommon(ver)
+func printUpdateText(ver semver.Version, lastUpdatePath string) {
+	printUpdateTextCommon(ver, lastUpdatePath)
 	out.Styled(style.Tip, "To disable this notice, run: 'minikube config set WantUpdateNotification false'\n")
 }
 
-func printBetaUpdateText(ver semver.Version) {
-	printUpdateTextCommon(ver)
+func printBetaUpdateText(ver semver.Version, lastUpdatePath string) {
+	printUpdateTextCommon(ver, lastUpdatePath)
 	out.Styled(style.Tip, "To disable beta notices, run: 'minikube config set WantBetaUpdateNotification false'")
 	out.Styled(style.Tip, "To disable update notices in general, run: 'minikube config set WantUpdateNotification false'\n")
 }
@@ -206,12 +241,199 @@ func cloud() string {
 	return "none"
 }
 
-var latestVersionFromURL = func(url string) (semver.Version, error) {
+func latestVersionFromURL(url string) (semver.Version, error) {
 	r, err := AllVersionsFromURL(url)
 	if err != nil {
 		return semver.Version{}, err
 	}
 	return semver.Make(strings.TrimPrefix(r.Releases[0].Name, version.VersionPrefix))
+}
+
+// LatestVersionFromGitHub returns the latest stable minikube release version by
+// inspecting the HTTP redirect from GitHub's /releases/latest endpoint without
+// calling the rate-limited GitHub REST API.
+func LatestVersionFromGitHub() (semver.Version, error) {
+	return latestVersionFromGitHubURL(githubLatestReleaseURL)
+}
+
+func latestVersionFromGitHubURL(releaseURL string) (semver.Version, error) {
+	klog.Info("Checking for updates...")
+	client := &http.Client{
+		Timeout: githubHTTPTimeout,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+
+	req, err := http.NewRequest(http.MethodHead, releaseURL, nil)
+	if err != nil {
+		return semver.Version{}, fmt.Errorf("error creating http request for %s: %w", releaseURL, err)
+	}
+	req.Header.Set("User-Agent", fmt.Sprintf("minikube/%s", version.GetVersion()))
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return semver.Version{}, fmt.Errorf("error with http HEAD for %s: %w", releaseURL, err)
+	}
+	defer resp.Body.Close()
+
+	if !isRedirectStatus(resp.StatusCode) {
+		return semver.Version{}, fmt.Errorf("unexpected HTTP status %d from %s (expected redirect)", resp.StatusCode, releaseURL)
+	}
+
+	location := resp.Header.Get("Location")
+	if location == "" {
+		return semver.Version{}, fmt.Errorf("missing Location header in %d redirect from %s", resp.StatusCode, releaseURL)
+	}
+
+	tag, err := extractTagFromReleaseLocation(location)
+	if err != nil {
+		return semver.Version{}, fmt.Errorf("failed to extract release tag from %s: %w", releaseURL, err)
+	}
+
+	ver, err := semver.Make(strings.TrimPrefix(tag, version.VersionPrefix))
+	if err != nil {
+		return semver.Version{}, fmt.Errorf("invalid semver tag %q from %s: %w", tag, releaseURL, err)
+	}
+	return ver, nil
+}
+
+func isRedirectStatus(code int) bool {
+	switch code {
+	case http.StatusMovedPermanently,
+		http.StatusFound,
+		http.StatusSeeOther,
+		http.StatusTemporaryRedirect,
+		http.StatusPermanentRedirect:
+		return true
+	default:
+		return false
+	}
+}
+
+func extractTagFromReleaseLocation(location string) (string, error) {
+	parsed, err := neturl.Parse(strings.TrimSpace(location))
+	if err != nil {
+		return "", fmt.Errorf("invalid redirect location %q: %w", location, err)
+	}
+
+	path := parsed.Path
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+
+	idx := strings.Index(path, releaseTagMarker)
+	if idx == -1 {
+		return "", fmt.Errorf("redirect location %q does not contain %q", location, releaseTagMarker)
+	}
+
+	tag := strings.TrimRight(path[idx+len(releaseTagMarker):], "/")
+	if tag == "" || strings.Contains(tag, "/") {
+		return "", fmt.Errorf("unable to extract release tag from location %q", location)
+	}
+	return tag, nil
+}
+
+type atomFeed struct {
+	XMLName xml.Name    `xml:"feed"`
+	Entries []atomEntry `xml:"entry"`
+}
+
+type atomEntry struct {
+	Links []atomLink `xml:"link"`
+}
+
+type atomLink struct {
+	Href string `xml:"href,attr"`
+	Rel  string `xml:"rel,attr"`
+}
+
+// LatestBetaVersionFromGitHub returns the highest pre-release semver version
+// from the GitHub releases Atom feed. The boolean return is false (with a nil
+// error) if the feed contains no pre-release entries.
+func LatestBetaVersionFromGitHub() (semver.Version, bool, error) {
+	return latestBetaVersionFromAtomURL(githubReleasesAtomURL)
+}
+
+func latestBetaVersionFromAtomURL(atomURL string) (semver.Version, bool, error) {
+	client := &http.Client{
+		Timeout: githubHTTPTimeout,
+	}
+
+	req, err := http.NewRequest(http.MethodGet, atomURL, nil)
+	if err != nil {
+		return semver.Version{}, false, fmt.Errorf("error creating http request for %s: %w", atomURL, err)
+	}
+	req.Header.Set("User-Agent", fmt.Sprintf("minikube/%s", version.GetVersion()))
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return semver.Version{}, false, fmt.Errorf("error with http GET for %s: %w", atomURL, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return semver.Version{}, false, fmt.Errorf("unexpected HTTP status %d from %s", resp.StatusCode, atomURL)
+	}
+
+	var feed atomFeed
+	if err := xml.NewDecoder(io.LimitReader(resp.Body, maxAtomFeedBytes)).Decode(&feed); err != nil {
+		return semver.Version{}, false, fmt.Errorf("error decoding atom feed from %s: %w", atomURL, err)
+	}
+
+	var latestBeta semver.Version
+	found := false
+	for _, entry := range feed.Entries {
+		tag, ok := extractTagFromAtomEntry(entry)
+		if !ok || !strings.HasPrefix(tag, version.VersionPrefix) {
+			continue
+		}
+		ver, err := semver.Make(strings.TrimPrefix(tag, version.VersionPrefix))
+		if err != nil {
+			continue
+		}
+		if !isMinikubePreRelease(ver) {
+			continue
+		}
+		if !found || ver.GT(latestBeta) {
+			latestBeta = ver
+			found = true
+		}
+	}
+
+	return latestBeta, found, nil
+}
+
+// isMinikubePreRelease reports whether ver is a minikube pre-release
+// (vX.Y.Z-alpha.N, vX.Y.Z-beta.N, or vX.Y.Z-rc.N) with a strict lowercase
+// channel identifier followed by a single numeric identifier. Rejecting
+// compact forms (beta2/rc1), extra suffixes (beta.0-1796120686-24158), build
+// metadata, and non-release prerelease tags guarantees numeric semver ordering.
+func isMinikubePreRelease(ver semver.Version) bool {
+	if len(ver.Pre) != 2 || len(ver.Build) != 0 {
+		return false
+	}
+	if ver.Pre[0].IsNum || !ver.Pre[1].IsNum {
+		return false
+	}
+	switch ver.Pre[0].VersionStr {
+	case "alpha", "beta", "rc":
+		return true
+	default:
+		return false
+	}
+}
+
+func extractTagFromAtomEntry(entry atomEntry) (string, bool) {
+	for _, link := range entry.Links {
+		if link.Rel != "" && link.Rel != "alternate" {
+			continue
+		}
+		if tag, err := extractTagFromReleaseLocation(link.Href); err == nil {
+			return tag, true
+		}
+	}
+	return "", false
 }
 
 // AllVersionsFromURL get all versions from a JSON URL
