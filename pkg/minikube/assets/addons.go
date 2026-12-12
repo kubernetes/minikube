@@ -290,7 +290,7 @@ var Addons = map[string]*Addon{
 		MustBinAsset(addons.InspektorGadgetAssets, "inspektor-gadget/ig-deployment.yaml.tmpl", vmpath.GuestAddonsDir, "ig-deployment.yaml", "0640"),
 	}, false, "inspektor-gadget", "3rd party (inspektor-gadget.io)", "https://github.com/orgs/inspektor-gadget/people", "https://minikube.sigs.k8s.io/docs/handbook/addons/inspektor-gadget/",
 		map[string]string{
-			"InspektorGadget": "inspektor-gadget/inspektor-gadget:v0.58.1@sha256:9b718e2507a74478db8873171f43682ac9b0d821f705e53844e760f55598a18b",
+			"InspektorGadget": "inspektor-gadget/inspektor-gadget:v0.59.1@sha256:cb479a3a9d867db48a7e42c0c2174b3f2124763766de39d40120d698e56cf610",
 		}, map[string]string{
 			"InspektorGadget": "ghcr.io",
 		}, nil),
