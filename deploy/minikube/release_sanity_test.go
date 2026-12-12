@@ -20,10 +20,12 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -158,6 +160,11 @@ func checkReleases(t *testing.T, checked *atomic.Int32, rs notify.Releases) {
 					checked.Add(1)
 					url := util.GetBinaryDownloadURL(r.Name, bin.OS, bin.Arch)
 					actualSha, err := getSHAFromURL(client, url)
+					var statusErr *httpStatusError
+					if errors.As(err, &statusErr) && statusErr.statusCode == http.StatusNotFound && bin.OS == "windows" && strings.HasPrefix(r.Name, "v0.") {
+						// Historical v0.x Windows binaries on GitHub Releases were uploaded without the .exe suffix.
+						actualSha, err = getSHAFromURL(client, strings.TrimSuffix(url, ".exe"))
+					}
 					if err != nil {
 						t.Fatalf("Error calculating SHA: %v", err)
 					}
@@ -170,6 +177,16 @@ func checkReleases(t *testing.T, checked *atomic.Int32, rs notify.Releases) {
 	}
 }
 
+type httpStatusError struct {
+	url        string
+	statusCode int
+	status     string
+}
+
+func (e *httpStatusError) Error() string {
+	return fmt.Sprintf("GET %s: %s", e.url, e.status)
+}
+
 func getSHAFromURL(client *retryablehttp.Client, url string) (string, error) {
 	r, err := client.Get(url)
 	if err != nil {
@@ -177,7 +194,7 @@ func getSHAFromURL(client *retryablehttp.Client, url string) (string, error) {
 	}
 	defer r.Body.Close()
 	if r.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("GET %s: %s", url, r.Status)
+		return "", &httpStatusError{url: url, statusCode: r.StatusCode, status: r.Status}
 	}
 	h := sha256.New()
 	if _, err := io.Copy(h, r.Body); err != nil {
