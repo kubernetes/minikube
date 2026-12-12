@@ -17,10 +17,15 @@ limitations under the License.
 package addons
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
+
+	"github.com/google/go-cmp/cmp"
 
 	"k8s.io/minikube/pkg/minikube/assets"
 	"k8s.io/minikube/pkg/minikube/config"
@@ -180,5 +185,181 @@ func TestPreStartMessages(t *testing.T) {
 		// Should execute cleanly without panic
 		preStartMessages(a, "true")
 		preStartMessages(a, "false")
+	}
+}
+
+func TestRunCallbacks(t *testing.T) {
+	firstErr := errors.New("first failure")
+	secondErr := errors.New("second failure")
+
+	tests := []struct {
+		name              string
+		value             string
+		validationResults []error
+		callbackResults   []error
+		wantCalls         []string
+		wantCause         error
+		wantMessages      []string
+	}{
+		{
+			name:              "enable succeeds",
+			value:             "true",
+			validationResults: []error{nil, nil},
+			callbackResults:   []error{nil, nil},
+			wantCalls: []string{
+				"validation-1", "validation-2",
+				"callback-1", "callback-2",
+			},
+		},
+		{
+			name:              "disable succeeds",
+			value:             "false",
+			validationResults: []error{nil, nil},
+			callbackResults:   []error{nil, nil},
+			wantCalls: []string{
+				"validation-1", "validation-2",
+				"callback-1", "callback-2",
+			},
+		},
+		{
+			name:              "enable stops after validation error",
+			value:             "true",
+			validationResults: []error{nil, firstErr, secondErr},
+			callbackResults:   []error{nil},
+			wantCalls:         []string{"validation-1", "validation-2"},
+			wantCause:         firstErr,
+		},
+		{
+			name:              "disable collects validation errors",
+			value:             "false",
+			validationResults: []error{nil, firstErr, secondErr},
+			callbackResults:   []error{nil},
+			wantCalls: []string{
+				"validation-1", "validation-2", "validation-3",
+			},
+			wantMessages: []string{
+				"running validations:",
+				firstErr.Error(),
+				secondErr.Error(),
+			},
+		},
+		{
+			name:              "enable stops after callback error",
+			value:             "true",
+			validationResults: []error{nil},
+			callbackResults:   []error{nil, firstErr, secondErr},
+			wantCalls:         []string{"validation-1", "callback-1", "callback-2"},
+			wantCause:         firstErr,
+		},
+		{
+			name:              "disable collects callback errors",
+			value:             "false",
+			validationResults: []error{nil},
+			callbackResults:   []error{nil, firstErr, secondErr},
+			wantCalls: []string{
+				"validation-1",
+				"callback-1", "callback-2", "callback-3",
+			},
+			wantMessages: []string{
+				"running callbacks:",
+				firstErr.Error(),
+				secondErr.Error(),
+			},
+		},
+		{
+			name:              "enable stops after validation skip",
+			value:             "true",
+			validationResults: []error{nil, ErrSkipThisAddon, nil},
+			callbackResults:   []error{nil},
+			wantCalls:         []string{"validation-1", "validation-2"},
+			wantCause:         ErrSkipThisAddon,
+		},
+		{
+			name:              "disable stops after validation skip",
+			value:             "false",
+			validationResults: []error{nil, ErrSkipThisAddon, nil},
+			callbackResults:   []error{nil},
+			wantCalls:         []string{"validation-1", "validation-2"},
+			wantCause:         ErrSkipThisAddon,
+		},
+		{
+			name:              "enable stops after callback skip",
+			value:             "true",
+			validationResults: []error{nil},
+			callbackResults:   []error{nil, ErrSkipThisAddon, nil},
+			wantCalls:         []string{"validation-1", "callback-1", "callback-2"},
+			wantCause:         ErrSkipThisAddon,
+		},
+		{
+			name:              "disable stops after callback skip",
+			value:             "false",
+			validationResults: []error{nil},
+			callbackResults:   []error{nil, ErrSkipThisAddon, nil},
+			wantCalls:         []string{"validation-1", "callback-1", "callback-2"},
+			wantCause:         ErrSkipThisAddon,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var calls []string
+
+			// Each fake function records its name and returns its configured result.
+			makeFunctions := func(prefix string, results []error) []setFn {
+				fns := make([]setFn, len(results))
+				for i, result := range results {
+					name := fmt.Sprintf("%s-%d", prefix, i+1)
+					fns[i] = func(
+						_ *config.ClusterConfig,
+						_, _ string,
+						_ *run.CommandOptions,
+					) error {
+						calls = append(calls, name)
+						return result
+					}
+				}
+				return fns
+			}
+
+			addon := &Addon{
+				name:        "test-callback-policy",
+				validations: makeFunctions("validation", tt.validationResults),
+				callbacks:   makeFunctions("callback", tt.callbackResults),
+			}
+
+			// Restore the global registry after each case.
+			// These tests must not run in parallel.
+			originalAddons := Addons
+			Addons = append([]*Addon{addon}, originalAddons...)
+			t.Cleanup(func() {
+				Addons = originalAddons
+			})
+
+			cc := &config.ClusterConfig{Name: "test-profile"}
+			err := RunCallbacks(cc, addon.name, tt.value, &run.CommandOptions{})
+
+			// Check exactly which functions ran and in what order.
+			if diff := cmp.Diff(tt.wantCalls, calls); diff != "" {
+				t.Errorf("call order mismatch (-want +got):\n%s", diff)
+			}
+
+			// Check whether an error was expected.
+			wantError := tt.wantCause != nil || len(tt.wantMessages) > 0
+			if (err != nil) != wantError {
+				t.Fatalf("error = %v, want error: %t", err, wantError)
+			}
+
+			// Check preserved error identity for fail-fast and skip cases.
+			if tt.wantCause != nil && !errors.Is(err, tt.wantCause) {
+				t.Errorf("error = %v, want cause %v", err, tt.wantCause)
+			}
+
+			// invokeAll combines ordinary errors as text.
+			for _, message := range tt.wantMessages {
+				if !strings.Contains(err.Error(), message) {
+					t.Errorf("error %q does not contain %q", err, message)
+				}
+			}
+		})
 	}
 }
