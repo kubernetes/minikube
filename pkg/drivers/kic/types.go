@@ -24,10 +24,10 @@ import (
 
 const (
 	// Version is the current version of kic
-	Version = "v0.0.51-1796474308-24190"
+	Version = "v0.0.51-1797063389-24243"
 
 	// SHA of the kic base image
-	baseImageSHA = "9a6885ce1edb3af13b209b7b82d2fa58b38a5a6902b0f0125fa41f29750f335c"
+	baseImageSHA = "57ba672e70a53e7db52d34aec98b4cc3dea6fbc1da9046f967637ebe729b304c"
 	// The name of the GCR kicbase repository
 	gcrRepo = "docker.io/kicbase/build"
 	// The name of the Dockerhub kicbase repository
