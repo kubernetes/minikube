@@ -212,6 +212,7 @@ func runDelete(_ *cobra.Command, args []string) {
 	if len(args) > 0 {
 		exit.Message(reason.Usage, "Usage: minikube delete")
 	}
+	flags.ValidateOutputFormat(outputFormat)
 
 	options := flags.CommandOptions()
 	out.SetJSON(outputFormat == "json")
