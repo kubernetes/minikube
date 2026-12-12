@@ -883,25 +883,23 @@ func tryRegistry(r command.Runner, driverName, imageRepository, ip string) {
 func prepareNone() {
 	register.Reg.SetStep(register.ConfiguringLHEnv)
 	out.Step(style.StartingNone, "Configuring local host environment ...")
-	if viper.GetBool(config.WantNoneDriverWarning) {
-		out.ErrT(style.Empty, "")
-		out.WarningT("The 'none' driver is designed for experts who need to integrate with an existing VM")
-		out.ErrT(style.Tip, "Most users should use the newer 'docker' driver instead, which does not require root!")
-		out.ErrT(style.Documentation, "For more information, see: https://minikube.sigs.k8s.io/docs/reference/drivers/none/")
-		out.ErrT(style.Empty, "")
-	}
+	out.Styled(style.Empty, "")
+	out.Styled(style.Notice, "The 'none' driver is designed for experts who need to integrate with an existing VM")
+	out.Styled(style.Tip, "Most users should use the newer 'docker' driver instead, which does not require root!")
+	out.Styled(style.Documentation, "For more information, see: https://minikube.sigs.k8s.io/docs/reference/drivers/none/")
+	out.Styled(style.Empty, "")
 
 	if os.Getenv("CHANGE_MINIKUBE_NONE_USER") == "" {
 		home := os.Getenv("HOME")
-		out.WarningT("kubectl and minikube configuration will be stored in {{.home_folder}}", out.V{"home_folder": home})
-		out.WarningT("To use kubectl or minikube commands as your own user, you may need to relocate them. For example, to overwrite your own settings, run:")
+		out.Styled(style.Notice, "kubectl and minikube configuration will be stored in {{.home_folder}}", out.V{"home_folder": home})
+		out.Styled(style.Notice, "To use kubectl or minikube commands as your own user, you may need to relocate them. For example, to overwrite your own settings, run:")
 
-		out.ErrT(style.Empty, "")
-		out.ErrT(style.Command, "sudo mv {{.home_folder}}/.kube {{.home_folder}}/.minikube $HOME", out.V{"home_folder": home})
-		out.ErrT(style.Command, "sudo chown -R $USER $HOME/.kube $HOME/.minikube")
-		out.ErrT(style.Empty, "")
+		out.Styled(style.Empty, "")
+		out.Styled(style.Command, "sudo mv {{.home_folder}}/.kube {{.home_folder}}/.minikube $HOME", out.V{"home_folder": home})
+		out.Styled(style.Command, "sudo chown -R $USER $HOME/.kube $HOME/.minikube")
+		out.Styled(style.Empty, "")
 
-		out.ErrT(style.Tip, "This can also be done automatically by setting the env var CHANGE_MINIKUBE_NONE_USER=true")
+		out.Styled(style.Tip, "This can also be done automatically by setting the env var CHANGE_MINIKUBE_NONE_USER=true")
 	}
 
 	if err := util.MaybeChownDirRecursiveToMinikubeUser(localpath.MiniPath()); err != nil {

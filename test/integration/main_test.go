@@ -24,6 +24,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -194,6 +195,18 @@ func VFKitDriver() bool {
 	return matchDriverFlag("vfkit")
 }
 
+// DriverName returns the name of the driver if it was specified, or an empty string.
+func DriverName() string {
+	for _, s := range StartArgs() {
+		for _, prefix := range []string{"--driver=", "--vm-driver="} {
+			if strings.HasPrefix(s, prefix) {
+				return strings.TrimPrefix(s, prefix)
+			}
+		}
+	}
+	return ""
+}
+
 // ContainerRuntime returns the name of a specific container runtime if it was specified.
 // When the flag is omitted, this copies cmd.defaultRuntime; keep them in sync.
 func ContainerRuntime() string {
@@ -272,13 +285,5 @@ func TestingKicBaseImage() bool {
 }
 
 func matchDriverFlag(names ...string) bool {
-	args := *startArgs
-	for _, name := range names {
-		for _, prefix := range []string{"--driver=", "--vm-driver="} {
-			if strings.Contains(args, prefix+name) {
-				return true
-			}
-		}
-	}
-	return false
+	return slices.Contains(names, DriverName())
 }
