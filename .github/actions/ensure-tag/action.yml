@@ -1,0 +1,23 @@
+name: 'Ensure Version Tag'
+description: 'Ensures a reachable release version git tag exists for Makefile VERSION derivation in shallow checkouts'
+runs:
+  using: 'composite'
+  steps:
+    - name: Ensure version tag
+      shell: bash
+      run: |
+        set -euo pipefail
+        if existing_tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null) && [ -n "${existing_tag}" ]; then
+          echo "Using existing git tag: ${existing_tag}"
+          exit 0
+        fi
+
+        headers=$(curl -fsSI --connect-timeout 10 --max-time 15 --retry 3 --retry-max-time 45 --retry-connrefused https://github.com/kubernetes/minikube/releases/latest)
+        latest_version=$(printf '%s\n' "${headers}" | awk -F'/' 'tolower($0) ~ /^location:/ {sub(/[ \t\r]+$/, ""); val=$NF} END {print val}')
+        if [[ ! "${latest_version}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "ERROR: failed to resolve latest release tag from GitHub (got: '${latest_version}')" >&2
+          exit 1
+        fi
+
+        git -c tag.gpgSign=false tag -f "${latest_version}"
+        echo "Created local git tag: ${latest_version}"

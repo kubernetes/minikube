@@ -35,6 +35,8 @@ jobs:
           # pull_request_target checks out the base branch by default
           # We need to explicitly checkout the PR's head commit to test the changes
           ref: ${{ github.event.pull_request.head.sha || github.ref }}
+      - uses: ./.github/actions/ensure-tag
+        timeout-minutes: 1
       - name: Azure Login
         id: azlogin
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
