@@ -40,13 +40,19 @@ const fileScheme = "file"
 
 // DefaultISOURLs returns a list of ISO URL's to consult by default, in priority order
 func DefaultISOURLs() []string {
+	return DefaultISOURLsForArch(runtime.GOARCH)
+}
+
+// DefaultISOURLsForArch returns a list of ISO URLs to consult by default for the given architecture, in priority order
+func DefaultISOURLsForArch(arch string) []string {
 	v := version.GetISOVersion()
 	isoBucket := "minikube-builds/iso/24205"
 
 	return []string{
-		fmt.Sprintf("https://storage.googleapis.com/%s/minikube-%s-%s.iso", isoBucket, v, runtime.GOARCH),
-		fmt.Sprintf("https://github.com/kubernetes/minikube/releases/download/%s/minikube-%s-%s.iso", v, v, runtime.GOARCH),
-		fmt.Sprintf("https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-%s-%s.iso", v, runtime.GOARCH),
+		// TODO: remove GCS ISO URL once ISO builds are migrated to GitHub Releases
+		fmt.Sprintf("https://storage.googleapis.com/%s/minikube-%s-%s.iso", isoBucket, v, arch),
+		fmt.Sprintf("https://github.com/kubernetes/minikube/releases/download/%s/minikube-%s-%s.iso", v, v, arch),
+		fmt.Sprintf("https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-%s-%s.iso", v, arch),
 	}
 }
 
