@@ -93,6 +93,28 @@ You can verify your Docker container type by running:
 
 - Run `--alsologtostderr -v=1` for extra debugging information
 
+### Recovering after Docker Desktop restarts
+
+If Docker Desktop stops unexpectedly while a cluster is running, restart Docker Desktop and then run `minikube start` again for the affected profile:
+
+```shell
+minikube start -p <profile>
+```
+
+Starting the node container again does not necessarily restart containerd, kubelet, and the Kubernetes control plane inside it. The `minikube start` command reconciles these services even when the container is already running.
+
+If `minikube status` reports that the host is running but kubelet or the API server is stopped, or if `kubectl` uses a stale API-server endpoint, refresh the kubeconfig context after `minikube start`:
+
+```shell
+minikube update-context -p <profile>
+kubectl cluster-info
+kubectl get pods -n kube-system
+```
+
+To inspect the node services when startup still fails, run `minikube ssh -p <profile>` and check `sudo systemctl status containerd kubelet`. Collect `minikube logs` if the CRI socket at `/run/containerd/containerd.sock` is unavailable.
+
+Before quitting Docker Desktop, stop the cluster with `minikube stop -p <profile>` to avoid an unclean node shutdown.
+
 ### Deploying MySql on a linux with AppArmor
 
 - On Linux, if you want to run MySQL pod, you need to disable AppArmor for mysql profile
