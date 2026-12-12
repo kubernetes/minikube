@@ -41,7 +41,6 @@ COPY containerd.toml /etc/containerd/config.toml
 COPY containerd_docker_io_hosts.toml /etc/containerd/certs.d/docker.io/hosts.toml
 COPY clean-install /usr/local/bin/clean-install
 COPY entrypoint /usr/local/bin/entrypoint
-COPY CHANGELOG ./CHANGELOG
 COPY nerdctld/nerdctl.socket /usr/local/lib/systemd/system/nerdctl.socket
 COPY nerdctld/nerdctl.service /usr/local/lib/systemd/system/nerdctl.service
 COPY auto-pause-${TARGETARCH} /bin/auto-pause
