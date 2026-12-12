@@ -77,6 +77,11 @@ func localISOPath(u *url.URL) string {
 		return u.String()
 	}
 
+	if u.Scheme == ociScheme {
+		// oci://quay.io/minikube/iso:v1.39.0 -> iso-v1.39.0.iso (":" is not allowed in Windows file names)
+		return filepath.Join(detect.ISOCacheDir(), strings.ReplaceAll(path.Base(u.Path), ":", "-")+".iso")
+	}
+
 	return filepath.Join(detect.ISOCacheDir(), path.Base(u.Path))
 }
 
@@ -134,6 +139,10 @@ func downloadISO(isoURL string, skipChecksum bool) error {
 	}
 
 	out.Step(style.ISODownload, "Downloading VM boot image ...")
+
+	if u.Scheme == ociScheme {
+		return downloadISOFromRegistry(strings.TrimPrefix(isoURL, ociScheme+"://"), dst)
+	}
 
 	urlWithChecksum := isoURL + "?checksum=file:" + isoURL + ".sha256"
 	if skipChecksum {
