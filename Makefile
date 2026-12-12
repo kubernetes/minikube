@@ -509,7 +509,10 @@ out/linters/golangci-lint-$(GOLINT_VERSION):
 	test -n "$${want}" && test "$${want}" = "$${got}"; \
 	tmpdir=$$(mktemp -d); \
 	if [ "$${os}" = "windows" ]; then \
-		unzip -q "$${archive}" -d "$${tmpdir}"; \
+		windows_tar="/c/Windows/System32/tar.exe"; \
+		windows_archive=$$(cygpath -w "$${archive}"); \
+		windows_tmpdir=$$(cygpath -w "$${tmpdir}"); \
+		"$${windows_tar}" -xf "$${windows_archive}" -C "$${windows_tmpdir}"; \
 	else \
 		tar -xzf "$${archive}" -C "$${tmpdir}"; \
 		chmod +x "$${tmpdir}/$${name}/golangci-lint"; \
