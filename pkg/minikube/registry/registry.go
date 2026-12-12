@@ -102,7 +102,7 @@ type DriverDef struct {
 	// Config is a function that emits a configured driver struct
 	Config Configurator
 
-	// Init is a function that initializes a machine driver, if built-in to the minikube binary
+	// Init is a function that initializes a machine driver.
 	Init Loader
 
 	// Status returns the installation status of the driver. When set, it must

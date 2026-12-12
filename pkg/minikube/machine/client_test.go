@@ -17,18 +17,20 @@ limitations under the License.
 package machine
 
 import (
-	"bufio"
-	"fmt"
-	"net"
 	"os"
+	"os/exec"
+	"strings"
 	"testing"
 
-	"k8s.io/minikube/pkg/libmachine/drivers/plugin/localbinary"
+	"k8s.io/minikube/pkg/libmachine/auth"
+	"k8s.io/minikube/pkg/libmachine/drivers/nodriver"
+	"k8s.io/minikube/pkg/libmachine/host"
+	"k8s.io/minikube/pkg/libmachine/version"
 
 	"k8s.io/minikube/pkg/minikube/driver"
+	"k8s.io/minikube/pkg/minikube/registry"
 	_ "k8s.io/minikube/pkg/minikube/registry/drvs/virtualbox"
 	"k8s.io/minikube/pkg/minikube/run"
-	testutil "k8s.io/minikube/pkg/minikube/tests"
 )
 
 const vboxConfig = `
@@ -110,45 +112,51 @@ func TestLocalClientNewHost(t *testing.T) {
 	}
 }
 
-func TestRunNotDriver(t *testing.T) {
-	testutil.MakeTempDir(t)
-	StartDriver(&run.CommandOptions{})
-	if !localbinary.CurrentBinaryIsDockerMachine {
-		t.Fatal("CurrentBinaryIsDockerMachine not set. This will break driver initialization.")
+func TestLocalClientRejectsDriverWithoutInitializer(t *testing.T) {
+	const helperEnv = "MINIKUBE_TEST_MISSING_DRIVER_INITIALIZER"
+	if os.Getenv(helperEnv) != "1" {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestLocalClientRejectsDriverWithoutInitializer$")
+		cmd.Env = append(os.Environ(), helperEnv+"=1")
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("isolated test failed: %v\n%s", err, output)
+		}
+		return
 	}
-}
 
-func TestRunDriver(t *testing.T) {
-	// This test is a bit complicated. It verifies that when the root command is
-	// called with the proper environment variables, we setup the libmachine driver.
-	testutil.MakeTempDir(t)
+	const driverName = "test-driver-without-initializer"
+	if err := registry.Register(registry.DriverDef{Name: driverName}); err != nil {
+		t.Fatal(err)
+	}
 
-	t.Setenv(localbinary.PluginEnvKey, localbinary.PluginEnvVal)
-	t.Setenv(localbinary.PluginEnvDriverName, driver.VirtualBox)
-
-	// Capture stdout and reset it later.
-	old := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-	defer func() {
-		os.Stdout = old
-	}()
-
-	// Run the command asynchronously. It should listen on a port for connections.
-	go StartDriver(&run.CommandOptions{})
-
-	// The command will write out what port it's listening on over stdout.
-	reader := bufio.NewReader(r)
-	addr, _, err := reader.ReadLine()
+	storePath := t.TempDir()
+	api, err := NewAPIClient(&run.CommandOptions{}, storePath)
 	if err != nil {
-		t.Fatal("Failed to read address over stdout.")
+		t.Fatal(err)
 	}
-	os.Stdout = old
+	h := &host.Host{
+		ConfigVersion: version.ConfigVersion,
+		Driver:        nodriver.NewDriver("test-host", storePath),
+		DriverName:    driverName,
+		Name:          "test-host",
+		HostOptions:   &host.Options{AuthOptions: &auth.Options{StorePath: storePath}},
+	}
+	if err := api.Save(h); err != nil {
+		t.Fatal(err)
+	}
 
-	fmt.Println(string(addr))
-
-	// Now that we got the port, make sure we can connect.
-	if _, err := net.Dial("tcp", string(addr)); err != nil {
-		t.Fatal("Driver not listening.")
+	tests := []struct {
+		name string
+		run  func() error
+	}{
+		{"NewHost", func() error { _, err := api.NewHost(driverName, []byte(`{}`)); return err }},
+		{"Load", func() error { _, err := api.Load(h.Name); return err }},
+		{"Create", func() error { return api.Create(h) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.run(); err == nil || !strings.Contains(err.Error(), `driver "`+driverName+`" has no initializer`) {
+				t.Fatalf("got error %v, want missing initializer error", err)
+			}
+		})
 	}
 }
