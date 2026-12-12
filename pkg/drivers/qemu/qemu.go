@@ -45,11 +45,8 @@ import (
 	"k8s.io/minikube/pkg/drivers/common/dhcp"
 	"k8s.io/minikube/pkg/minikube/detect"
 	"k8s.io/minikube/pkg/minikube/exit"
-	"k8s.io/minikube/pkg/minikube/firewall"
-	"k8s.io/minikube/pkg/minikube/out"
 	"k8s.io/minikube/pkg/minikube/reason"
 	"k8s.io/minikube/pkg/minikube/run"
-	"k8s.io/minikube/pkg/minikube/style"
 	"k8s.io/minikube/pkg/network"
 	"k8s.io/minikube/pkg/util/retry"
 )
@@ -517,14 +514,9 @@ func (d *Driver) Start() error {
 		d.IPAddress, err = dhcp.WaitForLease(d.MACAddress, 2*time.Minute)
 		if err != nil {
 			if !isBootpdError(err) {
-				return fmt.Errorf("IP address never found in dhcp leases file: %w", err)
+				return fmt.Errorf("failed to find DHCP lease: %w", err)
 			}
-			if unblockErr := firewall.UnblockBootpd(&d.CommandOptions); unblockErr != nil {
-				klog.Errorf("failed unblocking bootpd from firewall: %v", unblockErr)
-				exit.Error(reason.IfBootpdFirewall, "ip not found", err)
-			}
-			out.Styled(style.Restarting, "Successfully unblocked bootpd process from firewall, retrying")
-			return fmt.Errorf("ip not found: %v", err)
+			exit.Error(reason.IfBootpdFirewall, "failed to find DHCP lease", err)
 		}
 	}
 

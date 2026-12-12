@@ -75,6 +75,10 @@ brew upgrade vfkit
 
 {{< readfile file="/docs/drivers/includes/vmnet_troubleshooting.inc" >}}
 
+### Failed to get DHCP lease
+
+See [macOS vmnet troubleshooting]({{< ref "/docs/handbook/macos-vmnet" >}}).
+
 ### Troubleshooting the vmnet-shared network
 
 Check for errors in vmnet-helper log:

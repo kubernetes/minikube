@@ -85,6 +85,10 @@ Run `minikube start --driver krunkit --alsologtostderr -v=7` to debug crashes
 
 {{< readfile file="/docs/drivers/includes/vmnet_troubleshooting.inc" >}}
 
+### Failed to get DHCP lease
+
+See [macOS vmnet troubleshooting]({{< ref "/docs/handbook/macos-vmnet" >}}).
+
 ### Troubleshooting vmnet-helper
 
 Check for errors in vmnet-helper log:

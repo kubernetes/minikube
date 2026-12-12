@@ -71,17 +71,6 @@ minikube start --driver qemu --network builtin
 ## Known Issues
 
 {{% tabs %}}
-{{% tab socket_vmnet %}}
-##  `/var/db/dhcpd_leases` errors
-
-If you're seeing errors related to `/var/db/dhcpd_leases` your firewall is likely blocking the bootpd process.
-
-Run the following to unblock bootpd from the macOS builtin firewall:
-```shell
-sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add /usr/libexec/bootpd
-sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblock /usr/libexec/bootpd
-```
-{{% /tab %}}
 {{% tab builtin %}}
 ## Start stuck on corp machine or with custom DNS
 
@@ -101,3 +90,7 @@ When using the `builtin` network (default) the guest uses **only** the first `na
 * Run `minikube start --alsologtostderr -v=4` to debug crashes
 
 {{< readfile file="/docs/drivers/includes/vmnet_troubleshooting.inc" >}}
+
+### Failed to get DHCP lease
+
+See [macOS vmnet troubleshooting]({{< ref "/docs/handbook/macos-vmnet" >}}).
