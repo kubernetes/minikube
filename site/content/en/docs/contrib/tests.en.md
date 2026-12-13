@@ -481,15 +481,15 @@ validates if the test service can be accessed with LoadBalancer IP from host
 
 #### validateDNSDig
 validates if the DNS forwarding works by dig command DNS lookup
-NOTE: DNS forwarding is experimental: https://minikube.sigs.k8s.io/docs/handbook/accessing/#dns-resolution-experimental
+NOTE: DNS forwarding is experimental: [https://minikube.sigs.k8s.io/docs/handbook/accessing/#dns-resolution-experimental](/docs/handbook/accessing/#dns-resolution-experimental)
 
 #### validateDNSDscacheutil
 validates if the DNS forwarding works by dscacheutil command DNS lookup
-NOTE: DNS forwarding is experimental: https://minikube.sigs.k8s.io/docs/handbook/accessing/#dns-resolution-experimental
+NOTE: DNS forwarding is experimental: [https://minikube.sigs.k8s.io/docs/handbook/accessing/#dns-resolution-experimental](/docs/handbook/accessing/#dns-resolution-experimental)
 
 #### validateAccessDNS
 validates if the test service can be accessed with DNS forwarding from host
-NOTE: DNS forwarding is experimental: https://minikube.sigs.k8s.io/docs/handbook/accessing/#dns-resolution-experimental
+NOTE: DNS forwarding is experimental: [https://minikube.sigs.k8s.io/docs/handbook/accessing/#dns-resolution-experimental](/docs/handbook/accessing/#dns-resolution-experimental)
 
 #### validateTunnelDelete
 stops `minikube tunnel`

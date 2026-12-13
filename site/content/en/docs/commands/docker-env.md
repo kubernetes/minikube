@@ -16,7 +16,7 @@ Provides instructions to point your terminal's docker-cli to the Docker Engine i
 For example, you can do all docker operations such as docker build, docker run, and docker ps directly on the docker inside minikube.
 
 Note: You need the docker-cli to be installed on your machine.
-docker-cli install instructions: https://minikube.sigs.k8s.io/docs/tutorials/docker_desktop_replacement/#steps
+docker-cli install instructions: [https://minikube.sigs.k8s.io/docs/tutorials/docker_desktop_replacement/#steps](/docs/tutorials/docker_desktop_replacement/#steps)
 
 ```shell
 minikube docker-env [flags]

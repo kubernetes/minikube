@@ -11,7 +11,7 @@ Connect to LoadBalancer services
 
 ### Synopsis
 
-tunnel creates a route to services deployed with type LoadBalancer and sets their Ingress to their ClusterIP. For a detailed example see https://minikube.sigs.k8s.io/docs/handbook/accessing
+tunnel creates a route to services deployed with type LoadBalancer and sets their Ingress to their ClusterIP. For a detailed example see [https://minikube.sigs.k8s.io/docs/handbook/accessing](/docs/handbook/accessing)
 
 ```shell
 minikube tunnel [flags]
