@@ -14,7 +14,7 @@ date: 2022-02-02
 
 - You need to start minikube with a VM driver instead of `docker`, such as `vfkit` on macOS and `hyperv` on Windows.
 
-- Alternatively, you can use the [`minikube image build`]({{< ref "/docs/commands/image#minikube-image-build" >}}) command instead of `minikube docker-env` and `docker build`.
+- Alternatively, you can use the [`minikube image build`]({{< relref "/docs/commands/image#minikube-image-build" >}}) command instead of `minikube docker-env` and `docker build`.
 
 ## Steps
 <h2 class="step"><span class="fa-stack fa-1x"><i class="fa fa-circle fa-stack-2x"></i><strong class="fa-stack-1x text-primary">1</strong></span>Install the Docker CLI</h2>

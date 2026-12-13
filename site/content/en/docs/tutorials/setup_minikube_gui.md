@@ -14,7 +14,7 @@ date: 2022-02-25
 
 ## Before You Begin
 
-- minikube setup and available on your path, follow the [Getting Start doc]({{< ref "/docs/start" >}}) if not already done
+- minikube setup and available on your path, follow the [Getting Start doc]({{< relref "/docs/start" >}}) if not already done
 
 ## Steps
 
