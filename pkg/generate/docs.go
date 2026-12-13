@@ -22,6 +22,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -94,7 +95,7 @@ func GenMarkdownCustom(cmd *cobra.Command, w io.Writer) error {
 	buf.WriteString("## " + name + "\n\n")
 	buf.WriteString(short + "\n\n")
 	buf.WriteString("### Synopsis\n\n")
-	buf.WriteString(long + "\n\n")
+	buf.WriteString(relativizeSiteLinks(long) + "\n\n")
 
 	if cmd.Runnable() {
 		fmt.Fprintf(buf, "```shell\n%s\n```\n\n", cmd.UseLine())
@@ -153,6 +154,35 @@ func dedent(s string) string {
 	}
 
 	return strings.Join(lines, "\n")
+}
+
+// siteURLRegex matches absolute URLs to pages on the minikube docs site and
+// captures the path.
+var siteURLRegex = regexp.MustCompile(`https://minikube\.sigs\.k8s\.io(/[^\s()<>\[\]"'` + "`" + `]*)`)
+
+// relativizeSiteLinks turns absolute URLs to the minikube docs site in
+// generated Markdown prose into links with site-relative targets, so readers
+// stay on the deployment they are browsing, such as a Netlify deploy preview.
+// The URL remains the link text, so the page reads like the CLI help, which
+// needs absolute URLs. URLs already inside a Markdown link are left alone.
+// Don't use it on code blocks, where Markdown links would render literally.
+func relativizeSiteLinks(s string) string {
+	var b strings.Builder
+	last := 0
+	for _, m := range siteURLRegex.FindAllStringSubmatchIndex(s, -1) {
+		start, end := m[0], m[1]
+		if start > 0 && strings.ContainsRune("([<", rune(s[start-1])) {
+			continue
+		}
+		// Keep trailing sentence punctuation out of the link.
+		path := s[m[2]:m[3]]
+		trimmed := strings.TrimRight(path, ".,;:!?")
+		end -= len(path) - len(trimmed)
+		fmt.Fprintf(&b, "%s[%s](%s)", s[last:start], s[start:end], trimmed)
+		last = end
+	}
+	b.WriteString(s[last:])
+	return b.String()
 }
 
 func printOptions(buf *bytes.Buffer, cmd *cobra.Command) error {

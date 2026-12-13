@@ -129,7 +129,7 @@ func (d *TestDoc) toMarkdown() string {
 		}
 		b.WriteString("\n")
 	}
-	return b.String()
+	return relativizeSiteLinks(b.String())
 }
 
 // docsRegex is the regex of the docs comment starting with either `docs: ` or  `docs(...): `
