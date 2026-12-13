@@ -91,4 +91,4 @@ Clone the [minikube repo](https://github.com/kubernetes/minikube)
 ./hack/conformance_tests.sh out/minikube --driver=docker --container-runtime=docker --kubernetes-version=stable
 ```
 
-This script will run the latest sonobuoy against a minikube cluster with two nodes and the provided parameters.
+This script runs the Sonobuoy version pinned in `hack/tools.yaml` against a minikube cluster with two nodes and the provided parameters.

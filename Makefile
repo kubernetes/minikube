@@ -486,6 +486,13 @@ golint: ## Run golint
 gocyclo: ## Run gocyclo (calculates cyclomatic complexities)
 	@gocyclo -over 15 `find $(SOURCE_DIRS) -type f -name "*.go"`
 
+.PHONY: tools tools-check
+tools: ## Install the pinned development tools into out/tools/bin
+	go run -C hack ./tools install
+
+tools-check: ## Check the development tool versions in out/tools/bin
+	go run -C hack ./tools check
+
 out/linters/golangci-lint-$(GOLINT_VERSION):
 	mkdir -p out/linters
 	version="$(GOLINT_VERSION)"; \

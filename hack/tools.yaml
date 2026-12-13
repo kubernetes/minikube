@@ -1,0 +1,26 @@
+# SHA-256 pins from the upstream release.
+tools:
+  sonobuoy:
+    version: 0.57.6
+    version_args: [version, --short]
+    assets:
+      darwin/amd64:
+        url: https://github.com/vmware-tanzu/sonobuoy/releases/download/v0.57.6/sonobuoy_0.57.6_darwin_amd64.tar.gz
+        sha256: c49819e650d254d879b1548f56934351440b4a6b4227eee13b659c5a7fb711f0
+        member: sonobuoy
+      darwin/arm64:
+        url: https://github.com/vmware-tanzu/sonobuoy/releases/download/v0.57.6/sonobuoy_0.57.6_darwin_arm64.tar.gz
+        sha256: 9985cd36c4f3477bc35cf0819421dde9bf4a6b6648b18bd16e34467257b1a1fb
+        member: sonobuoy
+      linux/amd64:
+        url: https://github.com/vmware-tanzu/sonobuoy/releases/download/v0.57.6/sonobuoy_0.57.6_linux_amd64.tar.gz
+        sha256: eb770597eb2ea24e3c17f2dce846f7bd3c94e109c5cc180a77b3bfbcbd9d4e3e
+        member: sonobuoy
+      linux/arm64:
+        url: https://github.com/vmware-tanzu/sonobuoy/releases/download/v0.57.6/sonobuoy_0.57.6_linux_arm64.tar.gz
+        sha256: d873c48c05d54ede7a70618acf98a62e6ded4e65400e41bc912f8dbd20d8c5dc
+        member: sonobuoy
+      windows/amd64:
+        url: https://github.com/vmware-tanzu/sonobuoy/releases/download/v0.57.6/sonobuoy_0.57.6_windows_amd64.tar.gz
+        sha256: b1223ed0df5e5ad09417c5de6e4541230a1bf89e6f79a3f64ca20c89bd821737
+        member: sonobuoy.exe
