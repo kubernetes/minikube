@@ -22,6 +22,7 @@ VERSION ?= v$(RAW_VERSION)
 KUBERNETES_VERSION ?= $(shell grep -E "DefaultKubernetesVersion =" pkg/minikube/constants/constants.go | cut -d \" -f2)
 KIC_VERSION ?= $(shell grep -E "Version =" pkg/drivers/kic/types.go | cut -d \" -f2)
 HUGO_VERSION ?= $(shell grep -E "HUGO_VERSION = \"" netlify.toml | cut -d \" -f2)
+HTMLTEST_VERSION ?= v0.17.0
 
 # Default to .0 for higher cache hit rates, as build increments typically don't require new ISO versions
 ISO_VERSION ?= v1.39.0-1797063885-24243
@@ -814,8 +815,16 @@ site-build: site/themes/docsy/assets/vendor/bootstrap/package.js out/hugo/hugo #
 	(cd site && npm install --no-audit --no-fund)
 	(cd site && PATH="$$PWD/node_modules/.bin:$$PATH" ../out/hugo/hugo --logLevel warn)
 
+out/htmltest/htmltest:
+	mkdir -p out/htmltest
+	GOBIN=$(CURDIR)/out/htmltest go install github.com/wjdp/htmltest@$(HTMLTEST_VERSION)
+
+.PHONY: site-linkcheck
+site-linkcheck: out/htmltest/htmltest ## Check internal links in the built documentation site (run site-build first)
+	out/htmltest/htmltest --conf site/.htmltest.yml
+
 .PHONY: site
-site: site-build ## Serve the documentation site to localhost
+site: site-build site-linkcheck ## Serve the documentation site to localhost
 	(cd site && ../out/hugo/hugo serve \
 	  --disableFastRender \
 	  --navigateToChanged \
