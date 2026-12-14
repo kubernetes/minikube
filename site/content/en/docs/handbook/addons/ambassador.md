@@ -21,7 +21,7 @@ configured via both, [Ingress](https://kubernetes.io/docs/concepts/services-netw
 ### Installing Ambassador
 
 Ambassador is available as a Minikube
-[addon]({{< ref "/docs/commands/addons" >}}) Install it by running -
+[addon]({{< relref "/docs/commands/addons" >}}) Install it by running -
 
 ```shell script
 minikube addons enable ambassador
@@ -32,7 +32,7 @@ This will install Ambassador in the namespace `ambassador`.
 ### Accessing Ambassador via `minikube tunnel`
 
 The service `ambassador` is of type `LoadBalancer`. To access this service, run a
-[Minikube tunnel](https://minikube.sigs.k8s.io/docs/handbook/accessing/#using-minikube-tunnel) in a separate terminal.
+[Minikube tunnel]({{< relref "/docs/handbook/accessing.md#using-minikube-tunnel" >}}) in a separate terminal.
 
 ```shell script
 minikube tunnel

@@ -7,7 +7,7 @@ aliases:
 
 ## Overview
 
-The podman driver is an alternative container runtime to the [Docker]({{< ref "/docs/drivers/docker.md" >}}) driver.
+The podman driver is an alternative container runtime to the [Docker]({{< relref "/docs/drivers/docker.md" >}}) driver.
 
 ## Requirements
 

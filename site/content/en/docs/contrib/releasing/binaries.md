@@ -23,7 +23,7 @@ description: >
 * All non-patch releases require a new ISO to be built.
 * Patch releases (vx.x.1+) require a new ISO if the `deploy/iso` directory has seen changes since the previous release.
 
-See [ISO release instructions]({{<ref "iso.md">}})
+See [ISO release instructions]({{<relref "iso.md">}})
 
 ## Release new kicbase image
 
