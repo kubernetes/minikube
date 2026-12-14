@@ -58,4 +58,4 @@ For Rootless Podman, it is recommended to set `--container-runtime` to `containe
 minikube start --driver=podman --container-runtime=containerd
 ```
 
-See the [Rootless Docker]({{< relref "/docs/drivers/docker.md#rootless-docker" >}}) section for additional requirements and restrictions.
+See the [Rootless Docker]({{< relref "/docs/drivers/docker.md" >}}#Rootless%20Docker) tab for additional requirements and restrictions.
