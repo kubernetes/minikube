@@ -89,6 +89,19 @@ git remote add origin git@github.com:<YOUR_GITHUB_USERNAME>/minikube.git
    - Before test, you may need to install some [prerequisites](https://minikube.sigs.k8s.io/docs/contrib/testing/#prerequisites).
 5. Submit a pull request.
 
+### Writing commit messages
+
+Write a commit message that gives someone reading the commit later enough context to answer these questions:
+
+- **Why the change is needed:** Describe the problem or motivation. When relevant, explain who or what is affected and under what conditions.
+- **What changed:** Describe the intended behavior or key implementation change so readers can understand it without reconstructing it from the diff. Back up any claims about performance or resource use with measurements.
+- **Why this is the right change:** Explain how the approach addresses the problem and note important trade-offs.
+- **Where to find more info:** Link to relevant issues or pull requests when they add context. The message itself should explain the problem and the reasoning behind the change.
+
+Use `scope: Short description of the change` for the subject line. Choose a scope that names the component or area affected so the change can be categorized in the release notes.
+
+For formatting and style, follow the [Kubernetes commit message guidelines](https://www.kubernetes.dev/docs/guide/pull-requests/#commit-message-guidelines).
+
 ## Contributing larger changes
 
 To get feedback on a larger, more ambitious changes, create a PR containing your idea using the [MEP (minikube enhancement proposal) template](https://github.com/kubernetes/minikube/tree/master/enhancements). This way other contributors can comment on design issues early on, though you are welcome to work on the code in parallel.
