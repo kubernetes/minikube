@@ -212,15 +212,15 @@ func install(ctx context.Context, root *os.Root, name string, p pin, platform, d
 }
 
 func run(ctx context.Context, args []string) error {
-	if len(args) == 0 || (args[0] != "install" && args[0] != "check") {
-		return errors.New("usage: go run -C hack ./tools <install|check> [tool ...]")
+	if len(args) == 0 || (args[0] != "install" && args[0] != "check" && args[0] != "update") {
+		return errors.New("usage: go run -C hack ./tools <install|check|update> [tool ...]")
 	}
 	f, err := os.Open("tools.yaml")
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 	pins, err := readPins(f)
+	f.Close()
 	if err != nil {
 		return err
 	}
@@ -235,6 +235,9 @@ func run(ctx context.Context, args []string) error {
 		if _, ok := pins[name]; !ok {
 			return fmt.Errorf("unknown tool %q", name)
 		}
+	}
+	if args[0] == "update" {
+		return update(ctx, pins, names)
 	}
 	root, err := os.OpenRoot("..")
 	if err != nil {
