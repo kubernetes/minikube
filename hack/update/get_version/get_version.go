@@ -54,7 +54,7 @@ var dependencies = map[string]dependency{
 	"gh":                      {"hack/jenkins/installers/check_install_gh.sh", `GH_VERSION="(.*)"`},
 	"golang":                  {"Makefile", `\nGO_VERSION \?= (.*)`},
 	"go-github":               {"go.mod", `github\.com\/google\/go-github\/.* (.*)`},
-	"golint":                  {"Makefile", `GOLINT_VERSION \?= (.*)`},
+	"golint":                  {"hack/tools.yaml", `golangci-lint:\s+version: (\S+)`},
 	"gopogh":                  {"hack/jenkins/installers/check_install_gopogh.sh", `github.com/medyagh/gopogh/cmd/gopogh@(.*)`},
 	"gotestsum":               {"hack/jenkins/installers/check_install_gotestsum.sh", `gotest\.tools/gotestsum@(.*)`},
 	"headlamp":                {addonsFile, `headlamp-k8s/headlamp:(.*)@`},
