@@ -70,6 +70,7 @@ jobs:
       pull-requests: write
     outputs:
       pr_number: ${{ steps.input.outputs.pr_number }}
+      pr_author: ${{ steps.pr.outputs.pr_author }}
       image_ref: ${{ steps.input.outputs.image_ref }}
       build_matrix: ${{ steps.build_matrix.outputs.build_matrix }}
       kic_version: ${{ steps.tag.outputs.kic_version }}
@@ -163,10 +164,13 @@ jobs:
           COMMENT_BODY: ${{ github.event.comment.body }}
           COMMENT_AT: ${{ github.event.comment.created_at }}
         run: |
-          HEAD_SHA=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json headRefOid --jq '.headRefOid')
-          PR_REPO=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json headRepositoryOwner,headRepository --jq '.headRepositoryOwner.login + "/" + .headRepository.name')
+          PR_JSON=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json author,headRefOid,headRepositoryOwner,headRepository)
+          HEAD_SHA=$(jq --raw-output '.headRefOid' <<< "$PR_JSON")
+          PR_REPO=$(jq --raw-output '.headRepositoryOwner.login + "/" + .headRepository.name' <<< "$PR_JSON")
+          PR_AUTHOR=$(jq --raw-output '.author.login // empty' <<< "$PR_JSON")
           echo "head_sha=${HEAD_SHA}" >> "$GITHUB_OUTPUT"
-          echo "Resolved head: $HEAD_SHA ($PR_REPO)"
+          echo "pr_author=${PR_AUTHOR}" >> "$GITHUB_OUTPUT"
+          echo "Resolved head: $HEAD_SHA ($PR_REPO), PR author: $PR_AUTHOR"
 
           fail() {
             echo "failure_reason=$1" >> "$GITHUB_OUTPUT"
@@ -218,8 +222,8 @@ jobs:
           BOT_TOKEN: ${{ secrets.MINIKUBE_BOT_PAT || secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.input.outputs.pr_number }}
           FAILURE_REASON: ${{ steps.pr.outputs.failure_reason }}
+          PR_AUTHOR: ${{ steps.pr.outputs.pr_author }}
         run: |
-          PR_AUTHOR=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json author --jq '.author.login')
           BODY="Hi @${PR_AUTHOR}, the kicbase build did not start. ${FAILURE_REASON:-See the workflow logs for details}."
           GH_TOKEN="${BOT_TOKEN}" gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "${BODY}
 
@@ -468,6 +472,7 @@ jobs:
     if: always() && needs.start.result == 'success' && needs.build.result != 'skipped'
     env:
       RUN_URL: ${{ needs.start.outputs.run_url }}
+      PR_AUTHOR: ${{ needs.start.outputs.pr_author }}
     permissions:
       statuses: write
       pull-requests: write
@@ -508,7 +513,6 @@ jobs:
           HEAD_SHA: ${{ needs.start.outputs.head_sha }}
           JOB_STATUS: ${{ needs.build.result == 'success' && needs.push.result || needs.build.result }}
         run: |
-          PR_AUTHOR=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json author --jq '.author.login')
           if [ "${JOB_STATUS}" = "cancelled" ]; then
             BODY="Building a new kicbase image for this PR was cancelled, most likely by a newer \`ok-to-build-image\`."
           else
@@ -544,7 +548,6 @@ jobs:
               -f state=success -f context="${STATUS_CONTEXT}" -f target_url="${RUN_URL}" \
               -f description="Built ${IMAGE_REF}:${KIC_VERSION} and updated the PR"
           done
-          PR_AUTHOR=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json author --jq '.author.login')
           GH_TOKEN="${BOT_TOKEN}" gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "Hi @${PR_AUTHOR}, we have updated your PR with the reference to the newly built kicbase image \`${IMAGE_REF}:${KIC_VERSION}\` (\`${SHA}\`).
           Pull the changes locally if you want to test with them or update your PR further.
 
@@ -570,7 +573,6 @@ jobs:
           STATUS_OWNED: ${{ steps.ownership.outputs.valid }}
         run: |
           DIGEST="${SHA#sha256:}"
-          PR_AUTHOR=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json author --jq '.author.login')
           if [ "${JOB_STATUS}" = "cancelled" ]; then
             BODY="Updating this PR with the newly built kicbase image \`${IMAGE_REF}:${KIC_VERSION}\` was cancelled, most likely by a newer \`ok-to-build-image\`."
           else
