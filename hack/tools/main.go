@@ -18,6 +18,7 @@ package main
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -46,13 +47,16 @@ const (
 type pin struct {
 	Version     string
 	VersionArgs []string `yaml:"version_args"`
-	Assets      map[string]asset
+	Repo        string
+	Digests     map[string]string
 }
 
-type asset struct {
-	URL    string
-	SHA256 string
-	Member string
+func (p pin) asset(name, platform string) (archive, member string) {
+	stem := name + "-" + p.Version + "-" + strings.ReplaceAll(platform, "/", "-")
+	if strings.HasPrefix(platform, "windows/") {
+		return stem + ".zip", stem + "/" + name + ".exe"
+	}
+	return stem + ".tar.gz", stem + "/" + name
 }
 
 func readPins(r io.Reader) (map[string]pin, error) {
@@ -67,7 +71,7 @@ func readPins(r io.Reader) (map[string]pin, error) {
 	}
 	for name, p := range config.Tools {
 		if name == "" || strings.Trim(name, "abcdefghijklmnopqrstuvwxyz0123456789-") != "" ||
-			!filepath.IsLocal(name) || p.Version == "" || len(p.VersionArgs) == 0 {
+			!filepath.IsLocal(name) || p.Repo == "" || len(p.Digests) == 0 || p.Version == "" || len(p.VersionArgs) == 0 {
 			return nil, fmt.Errorf("invalid tool pin %q", name)
 		}
 	}
@@ -105,6 +109,28 @@ func fetch(ctx context.Context, client *http.Client, url, digest string) ([]byte
 
 // Copy only the known executable, never using archive names as disk paths.
 func extract(dst io.Writer, data []byte, name string) error {
+	if strings.HasSuffix(name, ".exe") {
+		z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			return err
+		}
+		for _, f := range z.File {
+			if f.Name != name {
+				continue
+			}
+			if !f.Mode().IsRegular() || f.UncompressedSize64 == 0 || f.UncompressedSize64 > maxAssetSize {
+				return fmt.Errorf("invalid archive member %q", name)
+			}
+			r, err := f.Open()
+			if err != nil {
+				return err
+			}
+			defer r.Close()
+			_, err = io.Copy(dst, r)
+			return err
+		}
+		return fmt.Errorf("archive member %q not found", name)
+	}
 	z, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
 		return err
@@ -150,7 +176,7 @@ func check(ctx context.Context, root *os.Root, bin string, p pin) error {
 	return nil
 }
 
-func install(ctx context.Context, root *os.Root, name string, p pin, a asset) error {
+func install(ctx context.Context, root *os.Root, name string, p pin, platform, digest string) error {
 	client := &http.Client{
 		Timeout: 2 * time.Minute,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -160,7 +186,9 @@ func install(ctx context.Context, root *os.Root, name string, p pin, a asset) er
 			return nil
 		},
 	}
-	data, err := fetch(ctx, client, a.URL, a.SHA256)
+	archive, member := p.asset(strings.TrimSuffix(name, ".exe"), platform)
+	url := fmt.Sprintf("https://github.com/%s/releases/download/v%s/%s", p.Repo, p.Version, archive)
+	data, err := fetch(ctx, client, url, digest)
 	if err != nil {
 		return err
 	}
@@ -173,7 +201,7 @@ func install(ctx context.Context, root *os.Root, name string, p pin, a asset) er
 		return err
 	}
 	defer root.Remove(tmp)
-	extractErr := extract(f, data, a.Member)
+	extractErr := extract(f, data, member)
 	if err := errors.Join(extractErr, f.Close()); err != nil {
 		return err
 	}
@@ -216,7 +244,7 @@ func run(ctx context.Context, args []string) error {
 	platform := runtime.GOOS + "/" + runtime.GOARCH
 	for _, name := range names {
 		p := pins[name]
-		a, ok := p.Assets[platform]
+		digest, ok := p.Digests[platform]
 		if !ok {
 			return fmt.Errorf("%s: no release pinned for %s", name, platform)
 		}
@@ -227,7 +255,7 @@ func run(ctx context.Context, args []string) error {
 		bin := filepath.Join(binDir, filename)
 		err := check(ctx, root, bin, p)
 		if err != nil && args[0] == "install" {
-			err = install(ctx, root, filename, p, a)
+			err = install(ctx, root, filename, p, platform, digest)
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)

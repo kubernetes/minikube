@@ -1,26 +1,29 @@
-# SHA-256 pins from the upstream release.
 tools:
-  sonobuoy:
-    version: 0.57.6
-    version_args: [version, --short]
-    assets:
-      darwin/amd64:
-        url: https://github.com/vmware-tanzu/sonobuoy/releases/download/v0.57.6/sonobuoy_0.57.6_darwin_amd64.tar.gz
-        sha256: c49819e650d254d879b1548f56934351440b4a6b4227eee13b659c5a7fb711f0
-        member: sonobuoy
-      darwin/arm64:
-        url: https://github.com/vmware-tanzu/sonobuoy/releases/download/v0.57.6/sonobuoy_0.57.6_darwin_arm64.tar.gz
-        sha256: 9985cd36c4f3477bc35cf0819421dde9bf4a6b6648b18bd16e34467257b1a1fb
-        member: sonobuoy
-      linux/amd64:
-        url: https://github.com/vmware-tanzu/sonobuoy/releases/download/v0.57.6/sonobuoy_0.57.6_linux_amd64.tar.gz
-        sha256: eb770597eb2ea24e3c17f2dce846f7bd3c94e109c5cc180a77b3bfbcbd9d4e3e
-        member: sonobuoy
-      linux/arm64:
-        url: https://github.com/vmware-tanzu/sonobuoy/releases/download/v0.57.6/sonobuoy_0.57.6_linux_arm64.tar.gz
-        sha256: d873c48c05d54ede7a70618acf98a62e6ded4e65400e41bc912f8dbd20d8c5dc
-        member: sonobuoy
-      windows/amd64:
-        url: https://github.com/vmware-tanzu/sonobuoy/releases/download/v0.57.6/sonobuoy_0.57.6_windows_amd64.tar.gz
-        sha256: b1223ed0df5e5ad09417c5de6e4541230a1bf89e6f79a3f64ca20c89bd821737
-        member: sonobuoy.exe
+  golangci-lint:
+    version: 2.16.0
+    version_args:
+      - version
+      - --short
+    repo: golangci/golangci-lint
+    digests:
+      darwin/amd64: 7710ab59de86192b35ec8426689c2f872a76ee4bd9bb32d1b5250a46bcdbe073
+      darwin/arm64: 8f3104e0d219eab74e020263cc3b7a19f5b8868bbf4778ccce2eaaa86bfe5bcf
+      freebsd/386: 587a9230a124cafcdf24777f86e559ab07f9757488592b5127bdd48008e2392d
+      freebsd/amd64: 1a5ffd8240b76e01a3ed67bd4abc4c24cc5c28a22dbffa811377bc61d3f9bb64
+      freebsd/arm64: d47b665bb71a1c03dfff83ab8ef2672589e650ba75ca3c0ec70e6c05a1869abf
+      illumos/amd64: 8203e54c58c5854638770cfaa795487adce924c7c5bb93332afea57e2e5706f6
+      linux/386: 478a268dd33521157c74c9c0103b951306160128e65cb8f45d15c749a6d55794
+      linux/amd64: 9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758
+      linux/arm64: 528fd13315d32c624407cbd1f8e0193cbb469c3911ff5c998fbc5a40091e1066
+      linux/loong64: 7ad0d9f420b73608ba49affc4f5b13d244b17daa13c4e538acdd8c86bff8b263
+      linux/mips64: ea9b7083e89f03b096015ad8b97877e8e1d02af2a1e7f2e3bfdc2ebea7d850f7
+      linux/mips64le: 26591c0fc944c5e305509cd0b6f7dd3658ec5147e0f96c49f4411554593842f1
+      linux/ppc64le: a0de0501a5b98f77f36df135649100ca2a407cebfae1e905e776f9f3dc437d93
+      linux/riscv64: 132aad6182e3d565b64e07b3a7ce8c578dbba9a5a6f7cf4f8189ea4046f19ca6
+      linux/s390x: ee7226b566c2a519a70748e3fe6071d2c09a0990049c1738863d7394606a4495
+      netbsd/386: 331741187802e92ab177dd43f7b91f116503c6361b42419d5389af2bd55a36fe
+      netbsd/amd64: deb3fa0791b577656f182f10bb456e61692aa4c3517b9aa2b8d7631a9d45207d
+      netbsd/arm64: 67aa62e236bec1db29ff484c6c1b54c077f370288d8ac45f802d51936e255221
+      windows/386: b1dfbbf69d2c75c0df5fa287394977082a7e60869ff4b4f661d1f37f45d7066e
+      windows/amd64: 56481aba18cd0c47d93598c85e369090375e83c0ee1da0b4e08f381d6cec8219
+      windows/arm64: f0441ab6d2510278e337ef9e5d62ad4e5bcc3ffc52828016054a19750448e420

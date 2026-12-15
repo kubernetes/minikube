@@ -18,6 +18,7 @@ package main
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
@@ -41,23 +42,36 @@ func TestPin(t *testing.T) {
 	}
 	for _, platform := range []string{"linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64", "windows/amd64", "windows/arm64"} {
 		t.Run(platform, func(t *testing.T) {
-			goos, goarch, _ := strings.Cut(platform, "/")
-			a, ok := pins["sonobuoy"].Assets[platform]
-			if platform == "windows/arm64" {
-				if ok {
-					t.Fatal("unexpected upstream Windows arm64 asset")
-				}
-				return
+			p := pins["golangci-lint"]
+			archive, member := p.asset("golangci-lint", platform)
+			stem := "golangci-lint-" + p.Version + "-" + strings.ReplaceAll(platform, "/", "-")
+			ext, exe := ".tar.gz", ""
+			if strings.HasPrefix(platform, "windows/") {
+				ext, exe = ".zip", ".exe"
 			}
-			want := "sonobuoy"
-			if goos == "windows" {
-				want += ".exe"
-			}
-			if !ok || a.Member != want || len(a.SHA256) != sha256.Size*2 ||
-				!strings.HasSuffix(a.URL, "_"+goos+"_"+goarch+".tar.gz") {
-				t.Fatalf("invalid asset: %+v", a)
+			if len(p.Digests[platform]) != 64 || archive != stem+ext || member != stem+"/golangci-lint"+exe {
+				t.Fatalf("invalid asset for %s", platform)
 			}
 		})
+	}
+}
+
+func TestWindowsArchive(t *testing.T) {
+	var buf, out bytes.Buffer
+	w := zip.NewWriter(&buf)
+	const name = "folder/golangci-lint.exe"
+	f, err := w.Create(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.Write([]byte("binary")); err != nil {
+		t.Fatal(err)
+	}
+	if err = w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = extract(&out, buf.Bytes(), name); err != nil || out.String() != "binary" {
+		t.Fatalf("extract = %q, %v", out.String(), err)
 	}
 }
 
@@ -66,7 +80,7 @@ func TestReleaseArchive(t *testing.T) {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	w := tar.NewWriter(gz)
-	if err := w.WriteHeader(&tar.Header{Name: "sonobuoy", Mode: 0o755, Size: int64(len(data))}); err != nil {
+	if err := w.WriteHeader(&tar.Header{Name: "golangci-lint", Mode: 0o755, Size: int64(len(data))}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.Write([]byte(data)); err != nil {
@@ -91,7 +105,7 @@ func TestReleaseArchive(t *testing.T) {
 		t.Fatalf("expected checksum mismatch, got %v", err)
 	}
 	var out bytes.Buffer
-	if err := extract(&out, b, "sonobuoy"); err != nil || out.String() != data {
+	if err := extract(&out, b, "golangci-lint"); err != nil || out.String() != data {
 		t.Fatalf("extract = %q, %v", out.String(), err)
 	}
 	out.Reset()

@@ -29,19 +29,27 @@ readonly MINIKUBE=${1:-./out/minikube}
 shift || true
 readonly START_ARGS=${@:-}
 
-# Use the pinned Sonobuoy release to keep conformance runs reproducible.
-go run -C hack ./tools install sonobuoy
-sonobuoy="./out/tools/bin/sonobuoy$(go env GOEXE)"
-
 # Requires a fully running Kubernetes cluster.
 "${MINIKUBE}" delete -p "${PROFILE_NAME}" || true
 "${MINIKUBE}" start -p "${PROFILE_NAME}" ${START_ARGS} --wait=all --nodes=2
 kubectl --context "${PROFILE_NAME}" get pods --all-namespaces
 "${MINIKUBE}" status -p "${PROFILE_NAME}"
 
-"${sonobuoy}" run --plugin-env=e2e.E2E_EXTRA_ARGS="--ginkgo.v" --mode=certified-conformance --wait --alsologtostderr
+# Make sure jq is installed
+sudo apt-get install jq -y
+
+# Remove old sonobuoy installation
+rm -rf sonobuoy
+
+# Get latest sonobuoy version
+sonobuoy=$(curl -s https://api.github.com/repos/vmware-tanzu/sonobuoy/releases/latest | jq .assets[].browser_download_url | grep linux_amd64 | cut -d '"' -f 2)
+curl -LO $sonobuoy
+tarball=$(echo $sonobuoy | awk -F "/" '{print $(NF)}')
+tar -xzf $tarball
+
+./sonobuoy run --plugin-env=e2e.E2E_EXTRA_ARGS="--ginkgo.v" --mode=certified-conformance --wait --alsologtostderr
 outdir="$(mktemp -d)"
-"${sonobuoy}" retrieve "${outdir}"
+./sonobuoy retrieve "${outdir}"
 
 "${MINIKUBE}" delete -p "${PROFILE_NAME}"
 
