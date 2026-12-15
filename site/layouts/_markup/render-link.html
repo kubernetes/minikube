@@ -1,0 +1,8 @@
+{{- /*
+Make links to the minikube docs site relative, so readers stay on the
+deployment they are browsing, such as a Netlify deploy preview.
+This replaces Hugo's built-in link hook; use relref to link to Markdown source files.
+*/ -}}
+{{- $href := replaceRE `^https://minikube\.sigs\.k8s\.io/` "/" .Destination -}}
+<a href="{{ $href }}" {{- with .Title }} title="{{ . }}" {{- end }}>{{ .Text }}</a>
+{{- /**/ -}}
