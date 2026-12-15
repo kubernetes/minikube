@@ -3,7 +3,7 @@ package qemu
 import (
 	"testing"
 
-	"github.com/docker/machine/libmachine/state"
+	"k8s.io/minikube/pkg/libmachine/state"
 )
 
 func TestQMPStatusToState(t *testing.T) {
