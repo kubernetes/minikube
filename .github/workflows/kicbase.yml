@@ -23,7 +23,6 @@ on:
 
 env:
   GOPROXY: https://proxy.golang.org
-  GO_VERSION: '1.27.4'
   PLATFORMS: "linux/amd64,linux/arm64,linux/ppc64le,linux/s390x"
   # Image parameters: <registry>/<repo>/<image>:<KIC_VERSION>. Blank
   # workflow_dispatch inputs fall back to vars.KICBASE_* and then to the static
@@ -192,7 +191,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
           cache: false
 
       - name: Set up QEMU and Docker Buildx
