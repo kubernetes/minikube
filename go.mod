@@ -2,6 +2,8 @@ module k8s.io/minikube
 
 go 1.27.0
 
+toolchain go1.27.4
+
 require (
 	cloud.google.com/go/storage v1.71.0
 	github.com/GoogleCloudPlatform/opentelemetry-operations-go/exporter/trace v1.32.0
