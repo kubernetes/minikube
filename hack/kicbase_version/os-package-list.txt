@@ -134,8 +134,8 @@ ii  libnftnl11:amd64                1.2.9-1                              amd64  
 ii  libnghttp2-14:amd64             1.64.0-1.1+deb13u2                   amd64        library implementing HTTP/2 protocol (shared library)
 ii  libnghttp3-9:amd64              1.8.0-1                              amd64        HTTP/3 library with QUIC and QPACK (library)
 ii  libnpth0t64:amd64               1.8-3                                amd64        replacement for GNU Pth using system threads
-ii  libnvidia-container-tools       1.20.2-1                             amd64        NVIDIA container runtime library (command-line tools)
-ii  libnvidia-container1:amd64      1.20.2-1                             amd64        NVIDIA container runtime library
+ii  libnvidia-container-tools       1.20.3-1                             amd64        NVIDIA container runtime library (command-line tools)
+ii  libnvidia-container1:amd64      1.20.3-1                             amd64        NVIDIA container runtime library
 ii  libp11-kit0:amd64               0.25.5-3                             amd64        library for loading and coordinating access to PKCS#11 modules - runtime
 ii  libpam-modules:amd64            1.7.0-5                              amd64        Pluggable Authentication Modules for PAM
 ii  libpam-modules-bin              1.7.0-5                              amd64        Pluggable Authentication Modules for PAM - helper binaries
@@ -161,7 +161,7 @@ ii  libsqlite3-0:amd64              3.46.1-7+deb13u2                     amd64  
 ii  libssh2-1t64:amd64              1.11.1-1+deb13u2                     amd64        SSH2 client-side library
 ii  libssl3t64:amd64                3.5.10-1~deb13u1                     amd64        Secure Sockets Layer toolkit - shared libraries
 ii  libstdc++6:amd64                14.2.0-19                            amd64        GNU Standard C++ Library v3
-ii  libsubid5:amd64                 1:4.17.4-2+deb13u1                   amd64        subordinate id handling library -- shared library
+ii  libsubid5:amd64                 1:4.17.5-0+deb13u1                   amd64        subordinate id handling library -- shared library
 ii  libsystemd-shared:amd64         257.13-1~deb13u1                     amd64        systemd shared private library
 ii  libsystemd0:amd64               257.13-1~deb13u1                     amd64        systemd utility library
 ii  libtasn1-6:amd64                4.20.0-2+deb13u1                     amd64        Manage ASN.1 structures (runtime)
@@ -183,7 +183,7 @@ ii  libxxhash0:amd64                0.8.3-2                              amd64  
 ii  libyajl2:amd64                  2.1.0-5+b2                           amd64        Yet Another JSON Library
 ii  libzstd1:amd64                  1.5.7+dfsg-1                         amd64        fast lossless compression algorithm
 ii  login                           1:4.16.0-2+really2.41.5-0+deb13u1    amd64        system login tools
-ii  login.defs                      1:4.17.4-2+deb13u1                   all          system user management configuration
+ii  login.defs                      1:4.17.5-0+deb13u1                   all          system user management configuration
 ii  lz4                             1.10.0-4                             amd64        Fast LZ compression algorithm library - tool
 ii  mawk                            1.3.4.20250131-1                     amd64        Pattern scanning and text processing language
 ii  mount                           2.41.5-0+deb13u1                     amd64        tools for mounting and manipulating filesystems
@@ -194,14 +194,14 @@ ii  netbase                         6.5                                  all    
 ii  netcat-openbsd                  1.229-1                              amd64        TCP/IP swiss army knife
 ii  nfs-common                      1:2.8.3-1                            amd64        NFS support files common to client and server
 ii  nftables                        1.1.3-1                              amd64        Program to control packet filtering rules by Netfilter project
-ii  nvidia-container-toolkit        1.20.2-1                             amd64        NVIDIA Container toolkit
-ii  nvidia-container-toolkit-base   1.20.2-1                             amd64        NVIDIA Container Toolkit Base
+ii  nvidia-container-toolkit        1.20.3-1                             amd64        NVIDIA Container toolkit
+ii  nvidia-container-toolkit-base   1.20.3-1                             amd64        NVIDIA Container Toolkit Base
 ii  openssh-client                  1:10.0p1-7+deb13u4                   amd64        secure shell (SSH) client, for secure access to remote machines
 ii  openssh-server                  1:10.0p1-7+deb13u4                   amd64        secure shell (SSH) server, for secure access from remote machines
 ii  openssh-sftp-server             1:10.0p1-7+deb13u4                   amd64        secure shell (SSH) sftp server module, for SFTP access from remote machines
 ii  openssl                         3.5.10-1~deb13u1                     amd64        Secure Sockets Layer toolkit - cryptographic utility
 ii  openssl-provider-legacy         3.5.10-1~deb13u1                     amd64        Secure Sockets Layer toolkit - cryptographic utility
-ii  passwd                          1:4.17.4-2+deb13u1                   amd64        change and administer password and group data
+ii  passwd                          1:4.17.5-0+deb13u1                   amd64        change and administer password and group data
 ii  perl                            5.40.1-6+deb13u1                     amd64        Larry Wall's Practical Extraction and Report Language
 ii  perl-base                       5.40.1-6+deb13u1                     amd64        minimal Perl system
 ii  perl-modules-5.40               5.40.1-6+deb13u1                     all          Core Perl modules
