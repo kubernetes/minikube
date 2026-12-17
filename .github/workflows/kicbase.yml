@@ -48,11 +48,30 @@ permissions:
 
 jobs:
   start:
+    # Manual dispatch starts this job without a comment. For a new comment, require all three:
+    # - The comment is on a pull request, not an issue.
+    # - ok-to-build-image appears on a line by itself.
+    # - The commenter is minikube-bot or has OWNER, MEMBER, or COLLABORATOR association.
+    # Once the job starts, non-bot members and collaborators must also be listed
+    # as reviewers or approvers in OWNERS.
+    #
+    # GitHub preserves submitted line endings (see RamenDR/ramen#2965), so check
+    # for both LF and CRLF. Padding with LF lets the command match on the first
+    # line and on a final line without a newline.
     if: |
       github.event_name == 'workflow_dispatch' ||
       (
         github.event.issue.pull_request != null &&
-        contains(github.event.comment.body, 'ok-to-build-image') &&
+        (
+          contains(
+            format('{0}{1}{0}', fromJSON('"\n"'), github.event.comment.body),
+            format('{0}ok-to-build-image{0}', fromJSON('"\n"'))
+          ) ||
+          contains(
+            format('{0}{1}{0}', fromJSON('"\n"'), github.event.comment.body),
+            format('{0}ok-to-build-image{1}', fromJSON('"\n"'), fromJSON('"\r\n"'))
+          )
+        ) &&
         (
           github.event.comment.user.login == 'minikube-bot' ||
           contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
