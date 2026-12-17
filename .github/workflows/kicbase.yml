@@ -219,13 +219,12 @@ jobs:
         if: failure() && steps.pr.outputs.head_sha != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BOT_TOKEN: ${{ secrets.MINIKUBE_BOT_PAT || secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.input.outputs.pr_number }}
           FAILURE_REASON: ${{ steps.pr.outputs.failure_reason }}
           PR_AUTHOR: ${{ steps.pr.outputs.pr_author }}
         run: |
           BODY="Hi @${PR_AUTHOR}, the kicbase build did not start. ${FAILURE_REASON:-See the workflow logs for details}."
-          GH_TOKEN="${BOT_TOKEN}" gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "${BODY}
+          gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "${BODY}
 
           Workflow logs: ${RUN_URL}"
 
@@ -509,8 +508,6 @@ jobs:
            needs.push.result == 'failure' || needs.push.result == 'cancelled')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Comments are posted as minikube-bot, like the Jenkins job did.
-          BOT_TOKEN: ${{ secrets.MINIKUBE_BOT_PAT || secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ needs.start.outputs.pr_number }}
           HEAD_SHA: ${{ needs.start.outputs.head_sha }}
           JOB_STATUS: ${{ needs.build.result == 'success' && needs.push.result || needs.build.result }}
@@ -525,7 +522,7 @@ jobs:
               -f state=failure -f context="${STATUS_CONTEXT}" -f target_url="${RUN_URL}" \
               -f description="${DESCRIPTION:0:140}"
           fi
-          GH_TOKEN="${BOT_TOKEN}" gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "${BODY}
+          gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "${BODY}
 
           Build logs: ${RUN_URL}"
 
@@ -536,8 +533,6 @@ jobs:
         if: steps.ownership.outputs.valid == 'true' && needs.update.result == 'success' && needs.update.outputs.update_head_sha != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Comments are posted as minikube-bot, like the Jenkins job did.
-          BOT_TOKEN: ${{ secrets.MINIKUBE_BOT_PAT || secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ needs.start.outputs.pr_number }}
           HEAD_SHA: ${{ needs.start.outputs.head_sha }}
           IMAGE_REF: ${{ needs.start.outputs.image_ref }}
@@ -550,7 +545,7 @@ jobs:
               -f state=success -f context="${STATUS_CONTEXT}" -f target_url="${RUN_URL}" \
               -f description="Built ${IMAGE_REF}:${KIC_VERSION} and updated the PR"
           done
-          GH_TOKEN="${BOT_TOKEN}" gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "Hi @${PR_AUTHOR}, we have updated your PR with the reference to the newly built kicbase image \`${IMAGE_REF}:${KIC_VERSION}\` (\`${SHA}\`).
+          gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "Hi @${PR_AUTHOR}, we have updated your PR with the reference to the newly built kicbase image \`${IMAGE_REF}:${KIC_VERSION}\` (\`${SHA}\`).
           Pull the changes locally if you want to test with them or update your PR further.
 
           Build logs: ${RUN_URL}"
@@ -564,8 +559,6 @@ jobs:
           needs.update.outputs.update_head_sha == ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Comments are posted as minikube-bot, like the Jenkins job did.
-          BOT_TOKEN: ${{ secrets.MINIKUBE_BOT_PAT || secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ needs.start.outputs.pr_number }}
           HEAD_SHA: ${{ needs.start.outputs.head_sha }}
           IMAGE_REF: ${{ needs.start.outputs.image_ref }}
@@ -592,6 +585,6 @@ jobs:
               -f state=failure -f context="${STATUS_CONTEXT}" -f target_url="${RUN_URL}" \
               -f description="${DESCRIPTION:0:140}"
           fi
-          GH_TOKEN="${BOT_TOKEN}" gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "${BODY}
+          gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "${BODY}
 
           Build logs: ${RUN_URL}"
