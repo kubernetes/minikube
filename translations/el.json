@@ -360,6 +360,7 @@
 	"If true, print web links to addons' documentation if using --output=list (default).": "Εάν true, εκτυπώνει συνδέσμους ιστού στην τεκμηρίωση των πρόσθετων εάν χρησιμοποιείται --output=list (προεπιλογή).",
 	"If true, returns a detailed list of profiles.": "",
 	"If true, returns list of profiles faster by skipping validating the status of the cluster.": "Εάν true, επιστρέφει τη λίστα προφίλ γρηγορότερα παρακάμπτοντας την επικύρωση της κατάστασης του συμπλέγματος.",
+	"If true, use unencrypted HTTP instead of HTTPS to pull the ISO from an OCI registry": "",
 	"If true, will perform potentially dangerous operations. Use with discretion.": "Εάν true, θα εκτελέσει πιθανώς επικίνδυνες λειτουργίες. Χρησιμοποιήστε με σύνεση.",
 	"If you are running minikube within a VM, consider using --driver=none:": "Εάν εκτελείτε το minikube εντός ενός VM, εξετάστε το ενδεχόμενο χρήσης --driver=none:",
 	"If you are still interested to make {{.driver_name}} driver work. The following suggestions might help you get passed this issue:": "Εάν εξακολουθείτε να ενδιαφέρεστε να κάνετε τον οδηγό {{.driver_name}} να λειτουργήσει. Οι ακόλουθες προτάσεις ενδέχεται να σας βοηθήσουν να ξεπεράσετε αυτό το ζήτημα:",

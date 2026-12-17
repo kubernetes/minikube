@@ -56,6 +56,7 @@ import (
 
 const (
 	isoURL                  = "iso-url"
+	isoUseHTTP              = "iso-use-http"
 	memory                  = "memory"
 	cpus                    = "cpus"
 	humanReadableDiskSize   = "disk-size"
@@ -171,6 +172,7 @@ func initMinikubeFlags() {
 	startCmd.Flags().Bool(flags.DownloadOnly, false, "If true, only download and cache files for later use - don't install or start anything.")
 	startCmd.Flags().Bool(cacheImages, true, "If true, cache docker images for the current bootstrapper and load them into the machine. Always false with --driver=none.")
 	startCmd.Flags().StringSlice(isoURL, download.DefaultISOURLs(), "Locations to fetch the minikube ISO from.")
+	startCmd.Flags().Bool(isoUseHTTP, false, "If true, use unencrypted HTTP instead of HTTPS to pull the ISO from an OCI registry")
 
 	// Use empty default to suppress the (default ...) value in help text. This
 	// avoids the need to generate the docs when updating the kicbase image.

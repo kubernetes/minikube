@@ -11,6 +11,11 @@ makes sure the --download-only parameter in minikube start caches the appropriat
 ## TestDownloadOnlyKic
 makes sure --download-only caches the docker driver images as well.
 
+## TestISOFromRegistry
+makes sure the ISO for the host architecture can be pulled
+from a multi-platform index in a real OCI registry, verified, and cached under
+the version from the index annotation.
+
 ## TestBinaryMirror
 tests functionality of --binary-mirror flag
 

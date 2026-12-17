@@ -23,8 +23,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -257,6 +259,67 @@ func TestDownloadOnlyKic(t *testing.T) {
 	if arm64Platform() {
 		t.Skip("Skip for arm64 platform. See https://github.com/kubernetes/minikube/issues/10144")
 	}
+}
+
+// TestISOFromRegistry makes sure the ISO for the host architecture can be pulled
+// from a multi-platform index in a real OCI registry, verified, and cached under
+// the version from the index annotation.
+func TestISOFromRegistry(t *testing.T) {
+	if !VMDriver() {
+		t.Skip("skipping, the ISO is used only by VM drivers")
+	}
+
+	t.Run("Valid", func(t *testing.T) {
+		// Test build published for the OCI ISO design, see https://github.com/kubernetes/minikube/issues/24232
+		const ref = "oci://quay.io/nirsof/minikube/iso@sha256:6d12bd74dedd02eb0f8f3e5d2ad2a66a8e56918c2e547c316992dd92977cf3d7"
+		const isoVersion = "v1.40.0"
+		isoDigests := map[string]string{
+			"amd64": "sha256:34991dc2250a452795c8c880adf0285efa04f019cb664b1634b06e4515a9ce00",
+			"arm64": "sha256:c4e8efc346dd5add73475ea57924b8380bee7911443ef4d3ebfd1ceab5bcced3",
+		}
+		wantDigest, ok := isoDigests[runtime.GOARCH]
+		if !ok {
+			t.Skipf("skipping, the test build has no ISO for %s", runtime.GOARCH)
+		}
+
+		// Start with an empty cache so an existing ISO cannot hide a failed download.
+		t.Setenv(localpath.MinikubeHome, t.TempDir())
+
+		got, err := download.ISO([]string{ref}, false, false)
+		if err != nil {
+			t.Fatalf("failed to download %s: %v", ref, err)
+		}
+
+		isoPath := filepath.Join(localpath.MiniPath(), "cache", "iso", runtime.GOARCH, fmt.Sprintf("minikube-%s-%s.iso", isoVersion, runtime.GOARCH))
+		if want := "file://" + filepath.ToSlash(isoPath); got != want {
+			t.Errorf("download.ISO() = %q, want %q", got, want)
+		}
+
+		f, err := os.Open(isoPath)
+		if err != nil {
+			t.Fatalf("failed to open ISO at %s: %v", isoPath, err)
+		}
+		defer f.Close()
+
+		h := sha256.New()
+		if _, err := io.Copy(h, f); err != nil {
+			t.Fatalf("failed to read ISO at %s: %v", isoPath, err)
+		}
+		if gotDigest := "sha256:" + hex.EncodeToString(h.Sum(nil)); gotDigest != wantDigest {
+			t.Errorf("ISO digest = %s, want %s", gotDigest, wantDigest)
+		}
+	})
+
+	t.Run("MissingVersion", func(t *testing.T) {
+		// Older test build without the version annotation, the cache file cannot be named.
+		const ref = "oci://quay.io/nirsof/minikube-build/iso@sha256:04325e94128cd43d5a52cef51d9093e1473e88eb5d30239a14705e7509aa24be"
+
+		t.Setenv(localpath.MinikubeHome, t.TempDir())
+
+		if got, err := download.ISO([]string{ref}, false, false); err == nil {
+			t.Fatalf("download.ISO(%s) = %q, want error", ref, got)
+		}
+	})
 }
 
 // createSha256File is a helper function which creates sha256 checksum file from given file

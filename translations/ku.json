@@ -360,6 +360,7 @@
 	"If true, print web links to addons' documentation if using --output=list (default).": "Heke true be, lînkên web bo belgeyên addons çap dike heke --output=list were bikaranîn (xwerû).",
 	"If true, returns a detailed list of profiles.": "Heke true be, lîsteyek berfireh a profilab vedigerîne.",
 	"If true, returns list of profiles faster by skipping validating the status of the cluster.": "Heke true be, lîsteya profilan zûtir vedigerîne bi avêtina kontrolkirina rewşa cluster.",
+	"If true, use unencrypted HTTP instead of HTTPS to pull the ISO from an OCI registry": "",
 	"If true, will perform potentially dangerous operations. Use with discretion.": "Heke true be, dê operasyonên muhtemelen xeternak pêk bîne. Bi hişyarî bikar bîne.",
 	"If you are running minikube within a VM, consider using --driver=none:": "Heke tu minikube di nav VM de dixebitînî, bifikire ku --driver=none bikar bînî:",
 	"If you are still interested to make {{.driver_name}} driver work. The following suggestions might help you get passed this issue:": "Heke tu hîn jî dixwazî {{.driver_name}} driver bixebitînî. Pêşniyarên jêrîn dibe ku alîkariya te bikin ku tu vê pirsgirêkê derbas bikî:",

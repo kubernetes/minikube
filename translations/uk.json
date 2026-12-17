@@ -360,6 +360,7 @@
 	"If true, print web links to addons' documentation if using --output=list (default).": "Якщо true, вивести веб-посилання на документацію надбудов при використанні --output=list (стандартно).",
 	"If true, returns a detailed list of profiles.": "Якщо true, повертає докладний перелік профілів.",
 	"If true, returns list of profiles faster by skipping validating the status of the cluster.": "Якщо true, повертає перелік профілів швидше, пропускаючи перевірку стану кластера.",
+	"If true, use unencrypted HTTP instead of HTTPS to pull the ISO from an OCI registry": "",
 	"If true, will perform potentially dangerous operations. Use with discretion.": "Якщо true, будуть виконуватися потенційно небезпечні операції. Використовуйте з обережністю.",
 	"If you are running minikube within a VM, consider using --driver=none:": "Якщо ви запускаєте minikube у віртуальній машині, розгляньте можливість використання --driver=none:",
 	"If you are still interested to make {{.driver_name}} driver work. The following suggestions might help you get passed this issue:": "Якщо ви все ще зацікавлені в тому, щоб драйвер {{.driver_name}} працював, наступні поради можуть допомогти вам вирішити цю проблему:",

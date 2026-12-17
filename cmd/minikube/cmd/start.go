@@ -368,7 +368,7 @@ func provisionWithDriver(cmd *cobra.Command, ds registry.DriverState, existing *
 	}
 
 	if driver.IsVM(driverName) && !driver.IsSSH(driverName) {
-		urlString, err := download.ISO(viper.GetStringSlice(isoURL), cmd.Flags().Changed(isoURL))
+		urlString, err := download.ISO(viper.GetStringSlice(isoURL), cmd.Flags().Changed(isoURL), viper.GetBool(isoUseHTTP))
 		if err != nil {
 			return node.Starter{}, fmt.Errorf("Failed to cache ISO: %w", err)
 		}
