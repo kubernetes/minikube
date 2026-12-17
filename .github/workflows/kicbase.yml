@@ -173,11 +173,12 @@ jobs:
 
       - name: Verify comment
         id: comment
+        # PRs from minikube-bot's fork can only be pushed to by maintainers.
+        if: github.event_name == 'issue_comment' && steps.pr.outputs.pr_repo != 'minikube-bot/minikube'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.input.outputs.pr_number }}
           HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
-          PR_REPO: ${{ steps.pr.outputs.pr_repo }}
           COMMENT_BODY: ${{ github.event.comment.body }}
           COMMENT_AT: ${{ github.event.comment.created_at }}
         run: |
@@ -188,34 +189,31 @@ jobs:
           }
 
           # The build runs code from the PR and pushes to the image registry, so make sure the
-          # commit being built is the one the approver looked at. PRs from minikube-bot's fork
-          # can only be pushed to by maintainers, so they are exempt.
-          if [ -n "${COMMENT_BODY}" ] && [ "${PR_REPO}" != "minikube-bot/minikube" ]; then
-            APPROVED_SHA=$(echo "${COMMENT_BODY}" | tr -d '\r' | awk '/ok-to-build-image/ {print $2; exit}')
-            if [ -n "${APPROVED_SHA}" ]; then
-              # Explicit pin: `ok-to-build-image <full-commit-sha>`
-              if [ "${HEAD_SHA}" != "${APPROVED_SHA}" ]; then
-                fail "The PR head does not match the approved SHA. To approve the current head, comment \`ok-to-build-image ${HEAD_SHA}\`" "approved=${APPROVED_SHA}"
-              fi
-            else
-              # No pin: the head must have been pushed before the approval comment was written,
-              # and the branch must not have been force pushed since. Both timestamps are set by
-              # GitHub, so the PR author cannot forge them. Workflow runs are created a few seconds
-              # after a push, so a comment made within seconds of a push is rejected too (fail closed).
-              LATE_FORCE_PUSH=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/events?per_page=100" \
-                --jq ".[] | select(.event == \"head_ref_force_pushed\" and .created_at > \"${COMMENT_AT}\") | .created_at" | head -n1)
-              if [ -n "${LATE_FORCE_PUSH}" ]; then
-                fail "PR was force pushed after the approval comment; comment ok-to-build-image again" "force_pushed=${LATE_FORCE_PUSH} comment=${COMMENT_AT}"
-              fi
-              # Every PR event (open, push, reopen) creates workflow runs for the head SHA at that moment.
-              LAST_PUSHED_AT=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${HEAD_SHA}&event=pull_request&per_page=100" \
-                --jq '[.workflow_runs[].created_at] | max // empty')
-              if [ -z "${LAST_PUSHED_AT}" ]; then
-                fail "Could not determine when the PR head was pushed. To approve the current head, comment \`ok-to-build-image ${HEAD_SHA}\`" "no pull_request workflow runs found"
-              fi
-              if [ "${LAST_PUSHED_AT}" \> "${COMMENT_AT}" ]; then
-                fail "PR head was pushed after the approval comment; comment ok-to-build-image again" "head=${HEAD_SHA} pushed=${LAST_PUSHED_AT} comment=${COMMENT_AT}"
-              fi
+          # commit being built is the one the approver looked at.
+          APPROVED_SHA=$(echo "${COMMENT_BODY}" | tr -d '\r' | awk '/ok-to-build-image/ {print $2; exit}')
+          if [ -n "${APPROVED_SHA}" ]; then
+            # Explicit pin: `ok-to-build-image <full-commit-sha>`
+            if [ "${HEAD_SHA}" != "${APPROVED_SHA}" ]; then
+              fail "The PR head does not match the approved SHA. To approve the current head, comment \`ok-to-build-image ${HEAD_SHA}\`" "approved=${APPROVED_SHA}"
+            fi
+          else
+            # No pin: the head must have been pushed before the approval comment was written,
+            # and the branch must not have been force pushed since. Both timestamps are set by
+            # GitHub, so the PR author cannot forge them. Workflow runs are created a few seconds
+            # after a push, so a comment made within seconds of a push is rejected too (fail closed).
+            LATE_FORCE_PUSH=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/events?per_page=100" \
+              --jq ".[] | select(.event == \"head_ref_force_pushed\" and .created_at > \"${COMMENT_AT}\") | .created_at" | head -n1)
+            if [ -n "${LATE_FORCE_PUSH}" ]; then
+              fail "PR was force pushed after the approval comment; comment ok-to-build-image again" "force_pushed=${LATE_FORCE_PUSH} comment=${COMMENT_AT}"
+            fi
+            # Every PR event (open, push, reopen) creates workflow runs for the head SHA at that moment.
+            LAST_PUSHED_AT=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${HEAD_SHA}&event=pull_request&per_page=100" \
+              --jq '[.workflow_runs[].created_at] | max // empty')
+            if [ -z "${LAST_PUSHED_AT}" ]; then
+              fail "Could not determine when the PR head was pushed. To approve the current head, comment \`ok-to-build-image ${HEAD_SHA}\`" "no pull_request workflow runs found"
+            fi
+            if [ "${LAST_PUSHED_AT}" \> "${COMMENT_AT}" ]; then
+              fail "PR head was pushed after the approval comment; comment ok-to-build-image again" "head=${HEAD_SHA} pushed=${LAST_PUSHED_AT} comment=${COMMENT_AT}"
             fi
           fi
 
