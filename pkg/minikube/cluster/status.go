@@ -454,7 +454,7 @@ func NodeStatus(api libmachine.API, cc config.ClusterConfig, n config.Node) (*St
 		klog.Errorf("forwarded endpoint: %v", err)
 		st.Kubeconfig = Misconfigured
 	} else if err := kubeconfig.VerifyEndpoint(cc.Name, hostname, port, ""); err != nil && st.Host != state.Starting.String() {
-		klog.Errorf("kubeconfig endpoint: %v", err)
+		klog.Warningf("kubeconfig endpoint: %v", err)
 		st.Kubeconfig = Misconfigured
 	}
 

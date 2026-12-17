@@ -28,6 +28,7 @@ import (
 	"k8s.io/minikube/pkg/minikube/config"
 	"k8s.io/minikube/pkg/minikube/constants"
 	"k8s.io/minikube/pkg/minikube/exit"
+	"k8s.io/minikube/pkg/minikube/kubeconfig"
 	"k8s.io/minikube/pkg/minikube/machine"
 	"k8s.io/minikube/pkg/minikube/notify"
 	"k8s.io/minikube/pkg/minikube/out"
@@ -75,6 +76,20 @@ func listProfiles() (validProfiles, invalidProfiles []*config.Profile, err error
 		validProfiles, err = config.ListValidProfiles()
 	} else {
 		validProfiles, invalidProfiles, err = config.ListProfiles()
+
+		kubeconfigPath := kubeconfig.PathFromEnv()
+		activeKubeContext, kerr := kubeconfig.GetCurrentContext(kubeconfigPath)
+		if kerr != nil {
+			klog.Warningf("Unable to get current context from kubeconfig %q: %v", kubeconfigPath, kerr)
+			out.WarningT("Kubeconfig '{{.path}}' is invalid, unable to determine active context", out.V{"path": kubeconfigPath})
+		} else if _, serr := os.Stat(kubeconfigPath); os.IsNotExist(serr) {
+			out.WarningT("Kubeconfig '{{.path}}' does not exist", out.V{"path": kubeconfigPath})
+		}
+		for _, p := range validProfiles {
+			if p.Name == activeKubeContext {
+				p.ActiveKubeContext = true
+			}
+		}
 	}
 
 	return validProfiles, invalidProfiles, err

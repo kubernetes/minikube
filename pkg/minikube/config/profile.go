@@ -28,7 +28,6 @@ import (
 	"github.com/spf13/viper"
 	"k8s.io/klog/v2"
 	"k8s.io/minikube/pkg/drivers/kic/oci"
-	"k8s.io/minikube/pkg/minikube/kubeconfig"
 	"k8s.io/minikube/pkg/minikube/localpath"
 	"k8s.io/minikube/pkg/util/lock"
 )
@@ -190,6 +189,11 @@ var DockerContainers = func() ([]string, error) {
 // invalidPs are the profiles that have a directory or config file but not usable
 // invalidPs would be suggested to be deleted
 func ListProfiles(miniHome ...string) (validPs []*Profile, inValidPs []*Profile, err error) {
+	containers, _ := DockerContainers()
+	return listProfiles(containers, miniHome...)
+}
+
+func listProfiles(containers []string, miniHome ...string) (validPs []*Profile, inValidPs []*Profile, err error) {
 	activeP := viper.GetString(ProfileName)
 	// try to get profiles list based on left over evidences such as directory
 	pDirs, err := profileDirs(miniHome...)
@@ -197,15 +201,8 @@ func ListProfiles(miniHome ...string) (validPs []*Profile, inValidPs []*Profile,
 		return nil, nil, err
 	}
 	// try to get profiles list based on all containers created by docker driver
-	cs, err := DockerContainers()
-	if err == nil {
-		pDirs = append(pDirs, cs...)
-	}
+	pDirs = append(pDirs, containers...)
 
-	activeKubeContext, err := kubeconfig.GetCurrentContext(kubeconfig.PathFromEnv())
-	if err != nil {
-		return nil, nil, err
-	}
 	nodeNames := map[string]bool{}
 	for _, n := range removeDupes(pDirs) {
 		p, err := LoadProfile(n, miniHome...)
@@ -220,9 +217,6 @@ func ListProfiles(miniHome ...string) (validPs []*Profile, inValidPs []*Profile,
 		validPs = append(validPs, p)
 		if p.Name == activeP {
 			p.Active = true
-		}
-		if p.Name == activeKubeContext {
-			p.ActiveKubeContext = true
 		}
 		for _, child := range p.Config.Nodes {
 			nodeNames[MachineName(*p.Config, child)] = true

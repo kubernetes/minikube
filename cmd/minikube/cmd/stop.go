@@ -150,8 +150,10 @@ func stopProfile(profile string, options *run.CommandOptions) int {
 	}
 
 	if !keepActive {
-		if err := kubeconfig.DeleteContext(profile, kubeconfig.PathFromEnv()); err != nil {
-			exit.Error(reason.HostKubeconfigDeleteCtx, "delete ctx", err)
+		kubeconfigPath := kubeconfig.PathFromEnv()
+		if err := kubeconfig.DeleteContext(profile, kubeconfigPath); err != nil {
+			klog.Warningf("Unable to delete context %q from kubeconfig %q: %v", profile, kubeconfigPath, err)
+			exit.Message(reason.HostKubeconfigDeleteCtx, "Unable to delete context '{{.context}}' from kubeconfig '{{.path}}'", out.V{"context": profile, "path": kubeconfigPath})
 		}
 	}
 

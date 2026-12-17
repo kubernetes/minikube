@@ -17,6 +17,7 @@ limitations under the License.
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -79,6 +80,35 @@ func TestListProfiles(t *testing.T) {
 
 	if err != nil {
 		t.Errorf("error listing profiles %v", err)
+	}
+}
+
+func TestListProfilesWithInvalidKubeconfig(t *testing.T) {
+	invalidKubeconfig := "not: [valid\n"
+
+	miniDir, err := filepath.Abs("./testdata/profile/.minikube")
+	if err != nil {
+		t.Fatalf("error getting dir path for ./testdata/profile/.minikube: %v", err)
+	}
+
+	tmpDir := t.TempDir()
+	kubeconfigPath := filepath.Join(tmpDir, "kubeconfig")
+	if err := os.WriteFile(kubeconfigPath, []byte(invalidKubeconfig), 0600); err != nil {
+		t.Fatalf("failed to write invalid kubeconfig: %v", err)
+	}
+	// ListProfiles must list all profiles even when KUBECONFIG points to an invalid file.
+	t.Setenv("KUBECONFIG", kubeconfigPath)
+
+	val, inv, err := listProfiles(nil, miniDir)
+	if err != nil {
+		t.Fatalf("ListProfiles returned unexpected error: %v", err)
+	}
+
+	if len(val) != 2 {
+		t.Fatalf("ListProfiles valid profile count = %d, expected 2", len(val))
+	}
+	if len(inv) != 3 {
+		t.Fatalf("ListProfiles invalid profile count = %d, expected 3", len(inv))
 	}
 }
 

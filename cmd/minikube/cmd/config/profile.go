@@ -20,6 +20,7 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+	"k8s.io/klog/v2"
 	"k8s.io/minikube/pkg/minikube/config"
 	"k8s.io/minikube/pkg/minikube/exit"
 	"k8s.io/minikube/pkg/minikube/kubeconfig"
@@ -88,9 +89,11 @@ var ProfileCmd = &cobra.Command{
 				out.SuccessT("Skipped switching kubectl context for {{.profile_name}} because --keep-context was set.", out.V{"profile_name": profile})
 				out.SuccessT("To connect to this cluster, use: kubectl --context={{.profile_name}}", out.V{"profile_name": profile})
 			} else {
-				err := kubeconfig.SetCurrentContext(profile, kubeconfig.PathFromEnv())
+				kubeconfigPath := kubeconfig.PathFromEnv()
+				err := kubeconfig.SetCurrentContext(profile, kubeconfigPath)
 				if err != nil {
-					out.ErrT(style.Sad, `Error while setting kubectl current context :  {{.error}}`, out.V{"error": err})
+					klog.Warningf("Unable to set current context %q in kubeconfig %q: %v", profile, kubeconfigPath, err)
+					out.WarningT("Unable to set kubectl current context to '{{.context}}' in kubeconfig '{{.path}}'", out.V{"context": profile, "path": kubeconfigPath})
 				}
 			}
 			out.SuccessT("minikube profile was successfully set to {{.profile_name}}", out.V{"profile_name": profile})
