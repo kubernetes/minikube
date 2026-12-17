@@ -53,8 +53,6 @@ import (
 	"time"
 
 	"k8s.io/klog/v2"
-
-	"errors"
 )
 
 const (
