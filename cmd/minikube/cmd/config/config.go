@@ -124,10 +124,6 @@ var settings = []Setting{
 		set:  SetInt,
 	},
 	{
-		name: config.WantNoneDriverWarning,
-		set:  SetBool,
-	},
-	{
 		name: config.WantVirtualBoxDriverWarning,
 		set:  SetBool,
 	},

@@ -37,8 +37,6 @@ const (
 	WantBetaUpdateNotification = "WantBetaUpdateNotification"
 	// ReminderWaitPeriodInHours is the key for ReminderWaitPeriodInHours
 	ReminderWaitPeriodInHours = "ReminderWaitPeriodInHours"
-	// WantNoneDriverWarning is the key for WantNoneDriverWarning
-	WantNoneDriverWarning = "WantNoneDriverWarning"
 	// WantVirtualBoxDriverWarning is the key for WantVirtualBoxDriverWarning
 	WantVirtualBoxDriverWarning = "WantVirtualBoxDriverWarning"
 	// ProfileName represents the key for the global profile parameter

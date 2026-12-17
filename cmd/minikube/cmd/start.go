@@ -2002,7 +2002,8 @@ func validateBareMetal(drvName, crName string) {
 		exit.Message(reason.DrvUnsupportedProfile, "The '{{.name}} driver does not support multiple profiles: https://minikube.sigs.k8s.io/docs/reference/drivers/none/", out.V{"name": drvName})
 	}
 
-	if crName != constants.Docker {
+	// docker and containerd are tested with the none driver in CI.
+	if crName != constants.Docker && crName != constants.Containerd {
 		out.WarningT("Using the '{{.runtime}}' runtime with the 'none' driver is an untested configuration!", out.V{"runtime": crName})
 	}
 

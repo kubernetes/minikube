@@ -27,6 +27,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"k8s.io/minikube/pkg/minikube/driver"
 )
 
 // stderrAllow are regular expressions acceptable to find in normal stderr
@@ -55,6 +57,8 @@ var stderrAllow = []string{
 	// registry connectivity warning from inside the container
 	`Failing to connect to https://registry.k8s.io/`,
 	`you may need to configure a proxy`,
+	// "! Using the 'crio' runtime with the 'none' driver is an untested configuration!"
+	`with the 'none' driver is an untested configuration`,
 }
 
 // stderrAllowRe combines rootCauses into a single regex
@@ -62,9 +66,6 @@ var stderrAllowRe = regexp.MustCompile(strings.Join(stderrAllow, "|"))
 
 // TestErrorSpam asserts that there are no unexpected errors displayed in minikube command outputs.
 func TestErrorSpam(t *testing.T) {
-	if NoneDriver() {
-		t.Skip("skipping: none driver always shows a warning: https://github.com/kubernetes/minikube/issues/24147")
-	}
 	if SSHDriver() {
 		t.Skip("skipping: ssh driver logs errors when stopping docker on hosts without docker: https://github.com/kubernetes/minikube/issues/24144")
 	}
@@ -82,7 +83,11 @@ func TestErrorSpam(t *testing.T) {
 	t.Run("setup", func(t *testing.T) {
 		// This should likely use multi-node once it's ready
 		// use `--log_dir` flag to run isolated and avoid race condition - ie, failing to clean up (locked) log files created by other concurently-run tests, or counting them in results
-		args := append([]string{"start", "-p", profile, "-n=1", "--memory=3072", "--wait=false", fmt.Sprintf("--log_dir=%s", logDir)}, StartArgs()...)
+		args := []string{"start", "-p", profile, "-n=1", "--wait=false", fmt.Sprintf("--log_dir=%s", logDir)}
+		if driver.HasResourceLimits(DriverName()) {
+			args = append(args, "--memory=3072")
+		}
+		args = append(args, StartArgs()...)
 
 		rr, err := Run(t, exec.CommandContext(ctx, Target(), args...))
 		if err != nil {
