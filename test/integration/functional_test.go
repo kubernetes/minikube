@@ -708,10 +708,6 @@ func validatePodmanEnv(ctx context.Context, t *testing.T, profile string) {
 	// docs: Evaluate `minikube podman-env` again and list the guest's images with `podman --remote images`
 	c = exec.CommandContext(mctx, "/bin/bash", "-c", setPodmanEnv+`podman --remote images`, "bash", Target(), profile)
 	rr, err = Run(t, c)
-
-	if mctx.Err() == context.DeadlineExceeded {
-		t.Errorf("failed to run the command in 30 seconds. exceeded 30s timeout. %s", rr.Command())
-	}
 	if err != nil {
 		t.Fatalf("failed to list images after evaluating podman-env. args %q: %v", rr.Command(), err)
 	}
