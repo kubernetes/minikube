@@ -17,6 +17,7 @@ limitations under the License.
 package download
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"os"
@@ -80,18 +81,26 @@ func localISOPath(u *url.URL) string {
 	return filepath.Join(detect.ISOCacheDir(), path.Base(u.Path))
 }
 
-// ISO downloads and returns the path to the downloaded ISO
-func ISO(urls []string, skipChecksum bool) (string, error) {
+// localISOPathVersion returns where the ISO with isoVersion should be stored locally.
+func localISOPathVersion(isoVersion string) string {
+	return filepath.Join(detect.ISOCacheDir(), fmt.Sprintf("minikube-%s-%s.iso", isoVersion, runtime.GOARCH))
+}
+
+// ISO downloads the ISO from the first URL that works and returns the URL to use for it.
+// For oci:// URLs this is the file:// URL of the cached ISO, since the cache file name
+// comes from the registry and cannot be computed from the URL. useHTTP makes oci:// URLs
+// use unencrypted HTTP instead of HTTPS.
+func ISO(urls []string, skipChecksum, useHTTP bool) (string, error) {
 	errs := map[string]string{}
 
 	for _, u := range urls {
-		err := downloadISO(u, skipChecksum)
+		isoURL, err := downloadISO(u, skipChecksum, useHTTP)
 		if err != nil {
 			klog.Errorf("Unable to download %s: %v", u, err)
 			errs[u] = err.Error()
 			continue
 		}
-		return u, nil
+		return isoURL, nil
 	}
 
 	var msg strings.Builder
@@ -103,42 +112,59 @@ func ISO(urls []string, skipChecksum bool) (string, error) {
 	return "", errors.New(msg.String())
 }
 
-// downloadISO downloads an ISO URL
-func downloadISO(isoURL string, skipChecksum bool) error {
+// downloadISO downloads an ISO URL and returns the URL to use for it.
+func downloadISO(isoURL string, skipChecksum, useHTTP bool) (string, error) {
 	u, err := url.Parse(isoURL)
 	if err != nil {
-		return fmt.Errorf("url.parse %q: %w", isoURL, err)
+		return "", fmt.Errorf("url.parse %q: %w", isoURL, err)
 	}
 
-	// It's already downloaded
-	if u.Scheme == fileScheme {
-		return nil
+	var dst string
+	var fetch func() error
+
+	switch u.Scheme {
+	case fileScheme:
+		// It's already downloaded
+		return isoURL, nil
+	case ociScheme:
+		// The URL does not name the file, the name comes from the version in the index.
+		iso, err := resolveOCIISO(context.Background(), u, useHTTP)
+		if err != nil {
+			return "", err
+		}
+		dst = localISOPathVersion(iso.version)
+		fetch = func() error { return iso.download(context.Background(), dst) }
+		isoURL = fileURI(dst)
+	default:
+		dst = localISOPath(u)
+		urlWithChecksum := isoURL + "?checksum=file:" + isoURL + ".sha256"
+		if skipChecksum {
+			urlWithChecksum = isoURL
+		}
+		fetch = func() error { return download(urlWithChecksum, dst) }
 	}
 
 	// Lock before we check for existence to avoid thundering herd issues
-	dst := localISOPath(u)
 	if err := os.MkdirAll(filepath.Dir(dst), 0777); err != nil {
-		return fmt.Errorf("making cache image directory: %s: %w", dst, err)
+		return "", fmt.Errorf("making cache image directory: %s: %w", dst, err)
 	}
 	spec := lock.PathMutexSpec(dst)
 	spec.Timeout = 10 * time.Minute
 	klog.Infof("acquiring lock: %+v", spec)
 	releaser, err := lock.Acquire(spec)
 	if err != nil {
-		return fmt.Errorf("unable to acquire lock for %+v: %w", spec, err)
+		return "", fmt.Errorf("unable to acquire lock for %+v: %w", spec, err)
 	}
 	defer releaser.Release()
 
 	if _, err := os.Stat(dst); err == nil {
-		return nil
+		return isoURL, nil
 	}
 
 	out.Step(style.ISODownload, "Downloading VM boot image ...")
 
-	urlWithChecksum := isoURL + "?checksum=file:" + isoURL + ".sha256"
-	if skipChecksum {
-		urlWithChecksum = isoURL
+	if err := fetch(); err != nil {
+		return "", err
 	}
-
-	return download(urlWithChecksum, dst)
+	return isoURL, nil
 }
