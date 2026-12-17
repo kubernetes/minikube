@@ -17,9 +17,20 @@ limitations under the License.
 package notify
 
 const (
+	// GithubMinikubeLatestReleaseURL is the GitHub releases/latest redirect endpoint for stable minikube releases
+	GithubMinikubeLatestReleaseURL = "https://github.com/kubernetes/minikube/releases/latest"
+	// GithubMinikubeReleasesAtomURL is the GitHub Atom feed URL for all minikube releases (including pre-releases)
+	GithubMinikubeReleasesAtomURL = "https://github.com/kubernetes/minikube/releases.atom"
+
 	// GithubMinikubeReleasesURL is the URL of the minikube github releases JSON file
+	//
+	// Deprecated: Use GithubMinikubeLatestReleaseURL and LatestVersionFromGitHub instead.
+	// Retained for compatibility with deploy/minikube/release_sanity_test.go.
 	GithubMinikubeReleasesURL = "https://storage.googleapis.com/minikube/releases-v2.json"
 	// GithubMinikubeBetaReleasesURL is the URL of the minikube GitHub beta releases JSON file
+	//
+	// Deprecated: Use GithubMinikubeReleasesAtomURL and LatestBetaVersionFromGitHub instead.
+	// Retained for compatibility with deploy/minikube/release_sanity_test.go.
 	GithubMinikubeBetaReleasesURL = "https://storage.googleapis.com/minikube/releases-beta-v2.json"
 
 	// GithubMinikubeReleasesAliyunURL is the URL of the minikube github releases JSON file from Aliyun Mirror

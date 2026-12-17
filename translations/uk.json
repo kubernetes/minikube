@@ -819,7 +819,6 @@
 	"Unset variables instead of setting them": "Скидання змінних замість їх встановлення",
 	"Update Docker to the latest minor version, this version is unsupported": "Оновіть Docker до останньої мінорної версії, ця версія не підтримується",
 	"Update kubeconfig in case of an IP or port change": "Оновлення kubeconfig у разі зміни IP-адреси або порту",
-	"Update server returned an empty list": "Сервер оновлення повернув порожній список",
 	"Updating the running {{.driver_name}} \"{{.cluster}}\" {{.machine_type}} ...": "Оновлення запущеного {{.driver_name}} \"{{.cluster}}\" {{.machine_type}} ...",
 	"Upgrade to QEMU v3.1.0+, run 'virt-host-validate', or ensure that you are not running in a nested VM environment.": "Оновіть QEMU до версії 3.1.0+, запустіть 'virt-host-validate' або переконайтеся, що ви не працюєте у вкладеному середовищі віртуальної машини.",
 	"Usage": "Використання",

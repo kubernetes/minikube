@@ -819,7 +819,6 @@
 	"Unset variables instead of setting them": "取消设置变量，而不是设置它们",
 	"Update Docker to the latest minor version, this version is unsupported": "将 Docker 更新到最新的小版本，此版本不受支持",
 	"Update kubeconfig in case of an IP or port change": "IP或端口更改的情况下更新 kubeconfig 配置文件",
-	"Update server returned an empty list": "更新服务器返回了一个空列表",
 	"Updating the running {{.driver_name}} \"{{.cluster}}\" {{.machine_type}} ...": "正在更新运行中的 {{.driver_name}} \"{{.cluster}}\" {{.machine_type}} ...",
 	"Upgrade to QEMU v3.1.0+, run 'virt-host-validate', or ensure that you are not running in a nested VM environment.": "升级到 QEMU v3.1.0+，运行 'virt-host-validate'，或者确保您不是在嵌套的 VM 环境中运行",
 	"Usage": "使用方法",

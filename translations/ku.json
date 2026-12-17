@@ -819,7 +819,6 @@
 	"Unset variables instead of setting them": "Guhêrbaran rake (unset) li şûna danîna wan",
 	"Update Docker to the latest minor version, this version is unsupported": "Docker nûve bike bo guhertoya minor a herî dawî, ev guhertoya nayê piştgirî kirin",
 	"Update kubeconfig in case of an IP or port change": "Kubeconfig nûve bike di rewşa guhertina IP an portê de",
-	"Update server returned an empty list": "Pêşkêşkerê update lîsteyek vala vegerand",
 	"Updating the running {{.driver_name}} \"{{.cluster}}\" {{.machine_type}} ...": "{{.driver_name}} \"{{.cluster}}\" {{.machine_type}} ku dixebite nûve dike ...",
 	"Upgrade to QEMU v3.1.0+, run 'virt-host-validate', or ensure that you are not running in a nested VM environment.": "Nûve bike bo QEMU v3.1.0+, 'virt-host-validate' bixebitîne, an piştrast be ku tu di hawîrdora nested VM de naxebitî.",
 	"Usage": "Bikaranîn",

@@ -30,17 +30,12 @@ var updateCheckCmd = &cobra.Command{
 	Short: "Print current and latest version number",
 	Long:  `Print current and latest version number`,
 	Run: func(_ *cobra.Command, _ []string) {
-		url := notify.GithubMinikubeReleasesURL
-		r, err := notify.AllVersionsFromURL(url)
+		latest, err := notify.LatestVersionFromGitHub()
 		if err != nil {
 			exit.Error(reason.InetVersionUnavailable, "Unable to fetch latest version info", err)
 		}
 
-		if len(r.Releases) < 1 {
-			exit.Message(reason.InetVersionEmpty, "Update server returned an empty list")
-		}
-
 		out.Ln("CurrentVersion: %s", version.GetVersion())
-		out.Ln("LatestVersion: %s", r.Releases[0].Name)
+		out.Ln("LatestVersion: %s%s", version.VersionPrefix, latest.String())
 	},
 }
