@@ -33,9 +33,11 @@ readonly RPM_REVISION="0"
 readonly TAGNAME="v${VERSION}"
 
 # Make sure the tag matches the Makefile
-grep -E "^VERSION_MAJOR \\?=" Makefile | grep "${VERSION_MAJOR}"
-grep -E "^VERSION_MINOR \\?=" Makefile | grep "${VERSION_MINOR}"
-grep -E "^VERSION_BUILD \\?=" Makefile | grep "${VERSION_BUILD}"
+MAKEFILE_VERSION=$(env -u VERSION make -s --no-print-directory print-version)
+if [ "${MAKEFILE_VERSION}" != "${TAGNAME}" ]; then
+  echo "ERROR: Makefile version (${MAKEFILE_VERSION}) does not match expected tag (${TAGNAME})"
+  exit 1
+fi
 
 # Force go packages to the Jenkins home directory
 # export GOPATH=$HOME/go
