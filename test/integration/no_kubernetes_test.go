@@ -35,6 +35,8 @@ import (
 // TestNoKubernetes tests starting minikube without Kubernetes,
 // for use cases where user only needs to use the container runtime (docker, containerd, crio) inside minikube
 func TestNoKubernetes(t *testing.T) {
+	// The serial sequence also starts Kubernetes before switching it off.
+	MaybeSkipDockerRuntime(t)
 	MaybeParallel(t)
 
 	if NoneDriver() {

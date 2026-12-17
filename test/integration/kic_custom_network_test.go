@@ -30,6 +30,7 @@ import (
 
 // TestKicCustomNetwork verifies the docker driver works with a custom network
 func TestKicCustomNetwork(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if !KicDriver() {
 		t.Skip("only runs with docker driver")
 	}
@@ -70,6 +71,7 @@ func TestKicCustomNetwork(t *testing.T) {
 
 // TestKicExistingNetwork verifies the docker driver and run with an existing network
 func TestKicExistingNetwork(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if !KicDriver() {
 		t.Skip("only runs with docker driver")
 	}
@@ -100,6 +102,7 @@ func TestKicExistingNetwork(t *testing.T) {
 
 // TestKicCustomSubnet verifies the docker/podman driver works with a custom subnet
 func TestKicCustomSubnet(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if !KicDriver() {
 		t.Skip("only runs with docker/podman driver")
 	}
@@ -122,6 +125,7 @@ func TestKicCustomSubnet(t *testing.T) {
 
 // TestKicStaticIP starts minikube with the static IP flag
 func TestKicStaticIP(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if !KicDriver() {
 		t.Skip("only run with docker/podman driver")
 	}

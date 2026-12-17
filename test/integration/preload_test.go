@@ -34,6 +34,7 @@ import (
 // and restarting the cluster preserves the image across restarts. It also verifies
 // that preloads can be downloaded from the selected source.
 func TestPreload(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	MaybeParallel(t)
 	if NoneDriver() {
 		t.Skipf("skipping %s - incompatible with none driver", t.Name())

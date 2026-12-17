@@ -77,6 +77,7 @@ func TestDownloadOnly(t *testing.T) { // nolint:gocyclo
 
 	for _, v := range versions {
 		t.Run(v, func(t *testing.T) {
+			MaybeSkipDockerRuntime(t, v)
 			profile := UniqueProfileName("download-only")
 			profiles = append(profiles, profile)
 			defer PostMortemLogs(t, profile)
@@ -225,6 +226,7 @@ func TestDownloadOnly(t *testing.T) { // nolint:gocyclo
 
 // TestDownloadOnlyKic makes sure --download-only caches the docker driver images as well.
 func TestDownloadOnlyKic(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if !KicDriver() {
 		t.Skip("skipping, only for docker or podman driver")
 	}
@@ -279,6 +281,7 @@ func createSha256File(filePath string) error {
 
 // TestBinaryMirror tests functionality of --binary-mirror flag
 func TestBinaryMirror(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	profile := UniqueProfileName("binary-mirror")
 	ctx, cancel := context.WithTimeout(context.Background(), Minutes(10))
 	defer Cleanup(t, profile, cancel)

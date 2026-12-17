@@ -27,6 +27,7 @@ import (
 
 // TestGvisorAddon tests the functionality of the gVisor addon
 func TestGvisorAddon(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if NoneDriver() {
 		t.Skip("Can't run containerd backend with none driver")
 	}
