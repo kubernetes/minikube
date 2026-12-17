@@ -38,7 +38,7 @@ For any platform not yet listed we are looking for your help! Please file Pull R
 
 ```shell
 curl -LO \
-  https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64 \
+  https://github.com/kubernetes/minikube/releases/latest/download/minikube-linux-amd64 \
   && install minikube-linux-amd64 /tmp/
   
 kv=$(curl -sSL https://dl.k8s.io/release/stable.txt)
