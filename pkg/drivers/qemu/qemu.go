@@ -132,7 +132,9 @@ func (d *Driver) DriverName() string {
 
 func (d *Driver) GetURL() (string, error) {
 	if _, err := os.Stat(d.pidfilePath()); err != nil {
-		return "", nil
+		if qmpState, ok := d.queryStateWithoutRetry(); !ok || qmpState != state.Running {
+			return "", nil
+		}
 	}
 	ip, err := d.GetIP()
 	if err != nil {
@@ -185,9 +187,39 @@ func checkPid(pid int) error {
 	return process.Signal(syscall.Signal(0))
 }
 
+func qmpStatusToState(status interface{}) state.State {
+	// RunState is one of:
+	// 'debug', 'inmigrate', 'internal-error', 'io-error', 'paused',
+	// 'postmigrate', 'prelaunch', 'finish-migrate', 'restore-vm',
+	// 'running', 'save-vm', 'shutdown', 'suspended', 'watchdog',
+	// 'guest-panicked'
+	switch status {
+	case "running":
+		return state.Running
+	case "paused":
+		return state.Paused
+	case "shutdown":
+		return state.Stopped
+	}
+	return state.None
+}
+
+// queryStateWithoutRetry checks QMP directly without the startup retry loop so a missing
+// pidfile does not hide a live VM and a stopped VM returns immediately.
+func (d *Driver) queryStateWithoutRetry() (state.State, bool) {
+	ret, err := d.RunQMPCommand("query-status")
+	if err != nil {
+		return state.None, false
+	}
+	return qmpStatusToState(ret["status"]), true
+}
+
 func (d *Driver) GetState() (state.State, error) {
 	if runtime.GOOS != "windows" {
 		if _, err := os.Stat(d.pidfilePath()); err != nil {
+			if qmpState, ok := d.queryStateWithoutRetry(); ok {
+				return qmpState, nil
+			}
 			return state.Stopped, nil
 		}
 		p, err := os.ReadFile(d.pidfilePath())
@@ -215,20 +247,7 @@ func (d *Driver) GetState() (state.State, error) {
 		return state.Error, err
 	}
 
-	// RunState is one of:
-	// 'debug', 'inmigrate', 'internal-error', 'io-error', 'paused',
-	// 'postmigrate', 'prelaunch', 'finish-migrate', 'restore-vm',
-	// 'running', 'save-vm', 'shutdown', 'suspended', 'watchdog',
-	// 'guest-panicked'
-	switch ret["status"] {
-	case "running":
-		return state.Running, nil
-	case "paused":
-		return state.Paused, nil
-	case "shutdown":
-		return state.Stopped, nil
-	}
-	return state.None, nil
+	return qmpStatusToState(ret["status"]), nil
 }
 
 func (d *Driver) PreCreateCheck() error {
