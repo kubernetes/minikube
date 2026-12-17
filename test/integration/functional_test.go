@@ -683,7 +683,8 @@ func validatePodmanEnv(ctx context.Context, t *testing.T, profile string) {
 	defer cancel()
 
 	// docs: Run `eval $(minikube podman-env)` to configure current environment to use minikube's Podman daemon, and `minikube status` to get the minikube status
-	c := exec.CommandContext(mctx, "/bin/bash", "-c", "eval $("+Target()+" -p "+profile+" podman-env) && "+Target()+" status -p "+profile)
+	const setPodmanEnv = `env_script=$("$1" -p "$2" podman-env) && eval "$env_script" && `
+	c := exec.CommandContext(mctx, "/bin/bash", "-c", setPodmanEnv+`"$1" status -p "$2"`, "bash", Target(), profile)
 	// we should be able to get minikube status with a bash which evaluated podman-env
 	rr, err := Run(t, c)
 
@@ -705,7 +706,7 @@ func validatePodmanEnv(ctx context.Context, t *testing.T, profile string) {
 	mctx, cancel = context.WithTimeout(ctx, Seconds(60))
 	defer cancel()
 	// docs: Evaluate `minikube podman-env` again and list the guest's images with `podman --remote images`
-	c = exec.CommandContext(mctx, "/bin/bash", "-c", "eval $("+Target()+" -p "+profile+" podman-env) && podman --remote images")
+	c = exec.CommandContext(mctx, "/bin/bash", "-c", setPodmanEnv+`podman --remote images`, "bash", Target(), profile)
 	rr, err = Run(t, c)
 
 	if mctx.Err() == context.DeadlineExceeded {
