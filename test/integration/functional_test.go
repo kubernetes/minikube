@@ -699,8 +699,8 @@ func validatePodmanEnv(ctx context.Context, t *testing.T, profile string) {
 		t.Fatalf("expected status output to include 'Running' after eval podman-env but got: *%s*", rr.Output())
 	}
 	// docs: Make sure `podman-env` has status `in-use`
-	if !strings.Contains(rr.Output(), "in-use") {
-		t.Fatalf("expected status output to include `in-use` after eval podman-env but got *%s*", rr.Output())
+	if !strings.Contains(rr.Output(), "podman-env: in-use") {
+		t.Fatalf("expected status output to include `podman-env: in-use` after eval podman-env but got *%s*", rr.Output())
 	}
 
 	mctx, cancel = context.WithTimeout(ctx, Seconds(60))
