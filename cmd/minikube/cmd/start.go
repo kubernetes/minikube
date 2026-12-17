@@ -1809,15 +1809,15 @@ func validateKubernetesVersion(old *config.ClusterConfig) {
 			out.Styled(style.Check, "Kubernetes version {{.specified}} found in version list", out.V{"specified": nvs})
 		} else {
 			out.WarningT("Specified Kubernetes version {{.specified}} not found in Kubernetes version list", out.V{"specified": nvs})
-			out.Styled(style.Verifying, "Searching the internet for Kubernetes version...")
-			found, err := cmdcfg.IsInGitHubKubernetesVersions(kubernetesVer)
+			out.Styled(style.Verifying, "Checking the Kubernetes release server for version {{.specified}}...", out.V{"specified": nvs})
+			found, err := cmdcfg.KubernetesReleaseExists(kubernetesVer)
 			if err != nil && !viper.GetBool(force) {
-				exit.Error(reason.KubernetesNotConnect, "error fetching Kubernetes version list from GitHub", err)
+				exit.Error(reason.KubernetesNotConnect, "error checking Kubernetes release availability", err)
 			}
 			if found {
-				out.Styled(style.Check, "Kubernetes version {{.specified}} found in GitHub version list", out.V{"specified": nvs})
+				out.Styled(style.Check, "Kubernetes version {{.specified}} found on the release server", out.V{"specified": nvs})
 			} else if !viper.GetBool(force) {
-				out.WarningT("Kubernetes version not found in GitHub version list. You can force a Kubernetes version via the --force flag")
+				out.WarningT("Kubernetes version not found on the release server. You can force a Kubernetes version via the --force flag")
 				exitIfNotForced(reason.KubernetesTooNew, "Kubernetes version {{.version}} is not supported by this release of minikube", out.V{"version": nvs})
 			}
 		}
