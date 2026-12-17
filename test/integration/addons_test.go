@@ -48,6 +48,7 @@ import (
 
 // TestAddons tests addons that require no special environment in parallel
 func TestAddons(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	FailFastDockerHubRateLimited(t)
 
 	profile := UniqueProfileName("addons")

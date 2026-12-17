@@ -30,6 +30,7 @@ import (
 
 // TestPause tests minikube pause functionality
 func TestPause(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	MaybeParallel(t)
 
 	type validateFunc func(context.Context, *testing.T, string)

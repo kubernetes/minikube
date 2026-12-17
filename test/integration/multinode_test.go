@@ -36,6 +36,7 @@ import (
 
 // TestMultiNode tests all multi node cluster functionality
 func TestMultiNode(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if NoneDriver() {
 		t.Skip("none driver does not support multinode")
 	}

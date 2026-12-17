@@ -34,6 +34,7 @@ import (
 
 // TestInsufficientStorage makes sure minikube status displays the correct info if there is insufficient disk space on the machine
 func TestInsufficientStorage(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if !KicDriver() {
 		t.Skip("only runs with docker driver")
 	}
