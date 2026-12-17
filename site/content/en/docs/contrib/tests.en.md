@@ -178,13 +178,14 @@ Steps:
 - Run `eval $(minikube podman-env)` to configure current environment to use minikube's Podman daemon, and `minikube status` to get the minikube status
 - Make sure minikube components have status `Running`
 - Make sure `podman-env` has status `in-use`
-- Run `eval $(minikube docker-env)` again and `docker images` to list the docker images using the minikube's Docker daemon
-- Make sure `docker images` hits the minikube's Podman daemon by check if `gcr.io/k8s-minikube/storage-provisioner` is in the output of `docker images`
+- Evaluate `minikube podman-env` again and list the guest's images with `podman --remote images`
+- Make sure the image list contains the guest's `gcr.io/k8s-minikube/storage-provisioner` image
 
 Skips:
 - Skips on `none` drive since `podman-env` is not supported
-- Skips on non-docker container runtime
+- Skips on runtimes other than CRI-O
 - Skips on non-Linux platforms
+- Skips if the Podman client is not installed
 
 #### validateStartWithProxy
 makes sure minikube start respects the HTTP_PROXY environment variable

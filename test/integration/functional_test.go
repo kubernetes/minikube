@@ -662,14 +662,19 @@ func validatePodmanEnv(ctx context.Context, t *testing.T, profile string) {
 		t.Skipf("none driver does not support podman-env")
 	}
 
-	// docs(skip): Skips on non-docker container runtime
-	if cr := ContainerRuntime(); cr != "podman" {
-		t.Skipf("only validate podman env with docker container runtime, currently testing %s", cr)
+	// docs(skip): Skips on runtimes other than CRI-O
+	if cr := ContainerRuntime(); cr != constants.CRIO {
+		t.Skipf("podman-env requires the CRI-O runtime, currently testing %s", cr)
 	}
 
 	// docs(skip): Skips on non-Linux platforms
 	if runtime.GOOS != "linux" {
 		t.Skipf("only validate podman env on linux, currently testing %s", runtime.GOOS)
+	}
+
+	// docs(skip): Skips if the Podman client is not installed
+	if _, err := exec.LookPath("podman"); err != nil {
+		t.Skipf("podman client not available: %v", err)
 	}
 
 	defer PostMortemLogs(t, profile)
@@ -678,7 +683,8 @@ func validatePodmanEnv(ctx context.Context, t *testing.T, profile string) {
 	defer cancel()
 
 	// docs: Run `eval $(minikube podman-env)` to configure current environment to use minikube's Podman daemon, and `minikube status` to get the minikube status
-	c := exec.CommandContext(mctx, "/bin/bash", "-c", "eval $("+Target()+" -p "+profile+" podman-env) && "+Target()+" status -p "+profile)
+	const setPodmanEnv = `env_script=$("$1" -p "$2" podman-env) && eval "$env_script" && `
+	c := exec.CommandContext(mctx, "/bin/bash", "-c", setPodmanEnv+`"$1" status -p "$2"`, "bash", Target(), profile)
 	// we should be able to get minikube status with a bash which evaluated podman-env
 	rr, err := Run(t, c)
 
@@ -693,27 +699,23 @@ func validatePodmanEnv(ctx context.Context, t *testing.T, profile string) {
 		t.Fatalf("expected status output to include 'Running' after eval podman-env but got: *%s*", rr.Output())
 	}
 	// docs: Make sure `podman-env` has status `in-use`
-	if !strings.Contains(rr.Output(), "in-use") {
-		t.Fatalf("expected status output to include `in-use` after eval podman-env but got *%s*", rr.Output())
+	if !strings.Contains(rr.Output(), "podman-env: in-use") {
+		t.Fatalf("expected status output to include `podman-env: in-use` after eval podman-env but got *%s*", rr.Output())
 	}
 
 	mctx, cancel = context.WithTimeout(ctx, Seconds(60))
 	defer cancel()
-	// docs: Run `eval $(minikube docker-env)` again and `docker images` to list the docker images using the minikube's Docker daemon
-	c = exec.CommandContext(mctx, "/bin/bash", "-c", "eval $("+Target()+" -p "+profile+" podman-env) && docker images")
+	// docs: Evaluate `minikube podman-env` again and list the guest's images with `podman --remote images`
+	c = exec.CommandContext(mctx, "/bin/bash", "-c", setPodmanEnv+`podman --remote images`, "bash", Target(), profile)
 	rr, err = Run(t, c)
-
-	if mctx.Err() == context.DeadlineExceeded {
-		t.Errorf("failed to run the command in 30 seconds. exceeded 30s timeout. %s", rr.Command())
-	}
 	if err != nil {
-		t.Fatalf("failed to run minikube podman-env. args %q : %v ", rr.Command(), err)
+		t.Fatalf("failed to list images after evaluating podman-env. args %q: %v", rr.Command(), err)
 	}
 
-	// docs: Make sure `docker images` hits the minikube's Podman daemon by check if `gcr.io/k8s-minikube/storage-provisioner` is in the output of `docker images`
+	// docs: Make sure the image list contains the guest's `gcr.io/k8s-minikube/storage-provisioner` image
 	expectedImgInside := "gcr.io/k8s-minikube/storage-provisioner"
 	if !strings.Contains(rr.Output(), expectedImgInside) {
-		t.Fatalf("expected 'docker images' to have %q inside minikube. but the output is: *%s*", expectedImgInside, rr.Output())
+		t.Fatalf("expected 'podman --remote images' to include %q, got: %s", expectedImgInside, rr.Output())
 	}
 }
 
