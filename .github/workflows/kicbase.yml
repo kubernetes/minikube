@@ -75,7 +75,7 @@ jobs:
       build_matrix: ${{ steps.build_matrix.outputs.build_matrix }}
       kic_version: ${{ steps.tag.outputs.kic_version }}
       head_sha: ${{ steps.pr.outputs.head_sha }}
-      run_url: ${{ steps.pr.outputs.run_url }}
+      run_url: ${{ steps.status.outputs.run_url }}
     steps:
       - name: Verify comment author is in OWNERS
         if: github.event_name == 'issue_comment' && github.event.comment.user.login != 'minikube-bot' && github.event.comment.author_association != 'OWNER'
@@ -156,13 +156,11 @@ jobs:
       # Resolves the PR head from the API and pins the rest of the workflow to that exact
       # commit. No code from the PR runs in this step; the steps that do run code from the PR
       # do not get the token.
-      - name: Resolve and verify PR head
+      - name: Resolve PR head
         id: pr
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.input.outputs.pr_number }}
-          COMMENT_BODY: ${{ github.event.comment.body }}
-          COMMENT_AT: ${{ github.event.comment.created_at }}
         run: |
           PR_JSON=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json author,headRefOid,headRepositoryOwner,headRepository)
           HEAD_SHA=$(jq --raw-output '.headRefOid' <<< "$PR_JSON")
@@ -170,8 +168,19 @@ jobs:
           PR_AUTHOR=$(jq --raw-output '.author.login // empty' <<< "$PR_JSON")
           echo "head_sha=${HEAD_SHA}" >> "$GITHUB_OUTPUT"
           echo "pr_author=${PR_AUTHOR}" >> "$GITHUB_OUTPUT"
+          echo "pr_repo=${PR_REPO}" >> "$GITHUB_OUTPUT"
           echo "Resolved head: $HEAD_SHA ($PR_REPO), PR author: $PR_AUTHOR"
 
+      - name: Verify comment
+        id: comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.input.outputs.pr_number }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+          PR_REPO: ${{ steps.pr.outputs.pr_repo }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_AT: ${{ github.event.comment.created_at }}
+        run: |
           fail() {
             echo "failure_reason=$1" >> "$GITHUB_OUTPUT"
             echo "::error::$1 ${2:-}"
@@ -210,6 +219,12 @@ jobs:
             fi
           fi
 
+      - name: Set pending status
+        id: status
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+        run: |
           gh api --silent -X POST "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
             -f state=pending -f context="${STATUS_CONTEXT}" -f target_url="${RUN_URL}" \
             -f description="Building kicbase image..."
@@ -220,7 +235,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.input.outputs.pr_number }}
-          FAILURE_REASON: ${{ steps.pr.outputs.failure_reason }}
+          FAILURE_REASON: ${{ steps.comment.outputs.failure_reason }}
           PR_AUTHOR: ${{ steps.pr.outputs.pr_author }}
         run: |
           BODY="Hi @${PR_AUTHOR}, the kicbase build did not start. ${FAILURE_REASON:-See the workflow logs for details}."
