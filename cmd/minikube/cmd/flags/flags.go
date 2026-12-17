@@ -18,6 +18,8 @@ package flags
 
 import (
 	"github.com/spf13/viper"
+	"k8s.io/minikube/pkg/minikube/exit"
+	"k8s.io/minikube/pkg/minikube/reason"
 	"k8s.io/minikube/pkg/minikube/run"
 )
 
@@ -34,5 +36,13 @@ func CommandOptions() *run.CommandOptions {
 	return &run.CommandOptions{
 		NonInteractive: !viper.GetBool(Interactive),
 		DownloadOnly:   viper.GetBool(DownloadOnly),
+	}
+}
+
+// ValidateOutputFormat exits with a usage error if format is not a valid
+// --output value.
+func ValidateOutputFormat(format string) {
+	if format != "text" && format != "json" {
+		exit.Message(reason.Usage, "Sorry, please set the --output flag to one of the following valid options: [text,json]")
 	}
 }

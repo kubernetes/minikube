@@ -588,6 +588,9 @@ verifies that for a successful minikube start, 'current step' should be increasi
 ## TestErrorJSONOutput
 makes sure json output can print errors properly
 
+## TestInvalidOutputFormat
+makes sure commands reject an invalid --output value
+
 ## TestKicCustomNetwork
 verifies the docker driver works with a custom network
 
