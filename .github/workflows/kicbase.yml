@@ -203,8 +203,10 @@ jobs:
         id: prep
         env:
           PR_NUMBER: ${{ steps.input.outputs.pr_number }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          KV=$(grep -E "Version =" pkg/drivers/kic/types.go | cut -d \" -f 2 | cut -d "-" -f 1)
+          KIC_TYPES=$(git show "refs/remotes/origin/${DEFAULT_BRANCH}:pkg/drivers/kic/types.go")
+          KV=$(printf '%s\n' "${KIC_TYPES}" | grep -E "Version =" | cut -d \" -f 2 | cut -d "-" -f 1)
           KIC_VERSION="${KV}-$(date +%s)-${PR_NUMBER}"
           echo "kic_version=${KIC_VERSION}" >> "$GITHUB_OUTPUT"
           echo "Using KIC version: $KIC_VERSION"
