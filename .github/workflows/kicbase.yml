@@ -195,7 +195,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.input.outputs.pr_number }}
         run: |
-          pr_json=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json author,headRefOid,headRepositoryOwner,headRepository)
+          pr_json=$(
+            gh pr view "${PR_NUMBER}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --json author,headRefOid,headRepositoryOwner,headRepository
+          )
           head_sha=$(jq --raw-output '.headRefOid' <<< "$pr_json")
           pr_repo=$(jq --raw-output '.headRepositoryOwner.login + "/" + .headRepository.name' <<< "$pr_json")
           pr_author=$(jq --raw-output '.author.login // empty' <<< "$pr_json")
@@ -338,7 +342,12 @@ jobs:
         env:
           KIC_VERSION: ${{ needs.start.outputs.kic_version }}
         run: |
-          kic_vars=$(make -s KIC_VERSION="${KIC_VERSION}" --eval='print-kic-vars: ; @echo "version_json=$(VERSION_JSON)"; echo "commit_sha=$(VERSION)-$(COMMIT_NOQUOTES)"' print-kic-vars)
+          kic_vars=$(
+            make -s \
+              KIC_VERSION="${KIC_VERSION}" \
+              --eval='print-kic-vars: ; @echo "version_json=$(VERSION_JSON)"; echo "commit_sha=$(VERSION)-$(COMMIT_NOQUOTES)"' \
+              print-kic-vars
+          )
           echo "${kic_vars}" >> "$GITHUB_OUTPUT"
           echo "KIC vars: ${kic_vars}"
 
@@ -454,8 +463,10 @@ jobs:
           HEAD_SHA: ${{ needs.start.outputs.head_sha }}
         run: |
           # The combined status contains only the latest status for each context.
-          if ! status_target_url=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/status?per_page=100" \
-            --jq '.statuses[] | select(.context == env.STATUS_CONTEXT) | .target_url // empty'); then
+          if ! status_target_url=$(
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/status?per_page=100" \
+              --jq '.statuses[] | select(.context == env.STATUS_CONTEXT) | .target_url // empty'
+          ); then
             echo "::error::Failed to fetch the kicbase commit status."
             exit 1
           fi
@@ -481,7 +492,8 @@ jobs:
         run: |
           gh pr checkout "${PR_NUMBER}"
           if [ "$(git rev-parse HEAD)" != "${EXPECTED_SHA}" ]; then
-            echo "::error::PR HEAD ($(git rev-parse HEAD)) changed during build (expected ${EXPECTED_SHA})" && exit 1
+            echo "::error::PR HEAD ($(git rev-parse HEAD)) changed during build (expected ${EXPECTED_SHA})"
+            exit 1
           fi
 
       - name: Update PR with new kicbase image
