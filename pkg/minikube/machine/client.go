@@ -22,7 +22,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -33,33 +32,20 @@ import (
 	"k8s.io/minikube/pkg/libmachine/cert"
 	"k8s.io/minikube/pkg/libmachine/check"
 	"k8s.io/minikube/pkg/libmachine/drivers"
-	"k8s.io/minikube/pkg/libmachine/drivers/plugin"
-	"k8s.io/minikube/pkg/libmachine/drivers/plugin/localbinary"
 	"k8s.io/minikube/pkg/libmachine/engine"
 	"k8s.io/minikube/pkg/libmachine/host"
 	"k8s.io/minikube/pkg/libmachine/mcnutils"
 	"k8s.io/minikube/pkg/libmachine/persist"
-	lmssh "k8s.io/minikube/pkg/libmachine/ssh"
 	"k8s.io/minikube/pkg/libmachine/state"
 	"k8s.io/minikube/pkg/libmachine/swarm"
 	"k8s.io/minikube/pkg/libmachine/version"
 	"k8s.io/minikube/pkg/minikube/command"
 	"k8s.io/minikube/pkg/minikube/constants"
 	"k8s.io/minikube/pkg/minikube/driver"
-	"k8s.io/minikube/pkg/minikube/exit"
 	"k8s.io/minikube/pkg/minikube/localpath"
-	"k8s.io/minikube/pkg/minikube/out"
-	"k8s.io/minikube/pkg/minikube/reason"
 	"k8s.io/minikube/pkg/minikube/registry"
 	"k8s.io/minikube/pkg/minikube/run"
 )
-
-// NewRPCClient gets a new client.
-func NewRPCClient(storePath, certsDir string) libmachine.API {
-	c := libmachine.NewClient(storePath, certsDir)
-	c.SSHClientType = lmssh.Native
-	return c
-}
 
 // NewAPIClient gets a new client.
 func NewAPIClient(options *run.CommandOptions, miniHome ...string) (libmachine.API, error) {
@@ -73,7 +59,6 @@ func NewAPIClient(options *run.CommandOptions, miniHome ...string) (libmachine.A
 		certsDir:       certsDir,
 		storePath:      storePath,
 		Filestore:      persist.NewFilestore(storePath, certsDir, certsDir),
-		legacyClient:   NewRPCClient(storePath, certsDir),
 		flock:          flock.New(filepath.Join(storePath, "machine_client.lock")),
 		commandOptions: options,
 	}, nil
@@ -85,8 +70,7 @@ type LocalClient struct {
 	certsDir  string
 	storePath string
 	*persist.Filestore
-	legacyClient libmachine.API
-	flock        *flock.Flock
+	flock *flock.Flock
 	// TODO: Consider removing when libmachine API is part of minikube:
 	// https://github.com/kubernetes/minikube/issues/21789
 	commandOptions *run.CommandOptions
@@ -99,7 +83,7 @@ func (api *LocalClient) NewHost(drvName string, rawDriver []byte) (*host.Host, e
 		return nil, fmt.Errorf("driver %q does not exist", drvName)
 	}
 	if def.Init == nil {
-		return api.legacyClient.NewHost(drvName, rawDriver)
+		return nil, fmt.Errorf("driver %q has no initializer", drvName)
 	}
 	d := def.Init(api.commandOptions)
 	err := json.Unmarshal(rawDriver, d)
@@ -143,7 +127,7 @@ func (api *LocalClient) Load(name string) (*host.Host, error) {
 		return nil, fmt.Errorf("driver %q does not exist", h.DriverName)
 	}
 	if def.Init == nil {
-		return api.legacyClient.Load(name)
+		return nil, fmt.Errorf("driver %q has no initializer", h.DriverName)
 	}
 	h.Driver = def.Init(api.commandOptions)
 	return h, json.Unmarshal(h.RawDriver, h.Driver)
@@ -151,9 +135,6 @@ func (api *LocalClient) Load(name string) (*host.Host, error) {
 
 // Close closes the client
 func (api *LocalClient) Close() error {
-	if api.legacyClient != nil {
-		return api.legacyClient.Close()
-	}
 	return nil
 }
 
@@ -182,8 +163,7 @@ func (api *LocalClient) Create(h *host.Host) error {
 		return fmt.Errorf("driver %q does not exist", h.DriverName)
 	}
 	if def.Init == nil {
-		// NOTE: This will call provision.DetectProvisioner
-		return api.legacyClient.Create(h)
+		return fmt.Errorf("driver %q has no initializer", h.DriverName)
 	}
 
 	steps := []struct {
@@ -276,15 +256,10 @@ func (api *LocalClient) bootstrapCertificatesWithLock(h *host.Host) error {
 	return certErr
 }
 
-// StartDriver starts the driver
-func StartDriver(options *run.CommandOptions) {
+// StartDriver configures the libmachine certificate generator and connection checker.
+func StartDriver(_ *run.CommandOptions) {
 	cert.SetCertGenerator(&CertGenerator{})
 	check.DefaultConnChecker = &ConnChecker{}
-	if os.Getenv(localbinary.PluginEnvKey) == localbinary.PluginEnvVal {
-		registerDriver(os.Getenv(localbinary.PluginEnvDriverName), options)
-	}
-
-	localbinary.CurrentBinaryIsDockerMachine = true
 }
 
 // ConnChecker can check the connection
@@ -323,12 +298,4 @@ func (cg *CertGenerator) ValidateCertificate(addr string, authOptions *auth.Opti
 	}
 
 	return true, nil
-}
-
-func registerDriver(drvName string, options *run.CommandOptions) {
-	def := registry.Driver(drvName)
-	if def.Empty() {
-		exit.Message(reason.Usage, "unsupported or missing driver: {{.name}}", out.V{"name": drvName})
-	}
-	plugin.RegisterDriver(def.Init(options))
 }
