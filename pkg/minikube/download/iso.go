@@ -17,7 +17,11 @@ limitations under the License.
 package download
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path"
@@ -25,8 +29,6 @@ import (
 	"runtime"
 	"strings"
 	"time"
-
-	"errors"
 
 	"k8s.io/klog/v2"
 	"k8s.io/minikube/pkg/minikube/detect"
@@ -37,6 +39,13 @@ import (
 )
 
 const fileScheme = "file"
+
+// ISOOptions configures optional ISO version metadata and checksum verification.
+type ISOOptions struct {
+	ISOVersion     string
+	ExpectedSHA256 string
+	VerifySidecar  bool
+}
 
 // DefaultISOURLs returns a list of ISO URL's to consult by default, in priority order
 func DefaultISOURLs() []string {
@@ -80,13 +89,12 @@ func localISOPath(u *url.URL) string {
 	return filepath.Join(detect.ISOCacheDir(), path.Base(u.Path))
 }
 
-// ISO downloads and returns the path to the downloaded ISO
-func ISO(urls []string, skipChecksum bool) (string, error) {
+// ISO downloads and caches an ISO from the first succeeding URL in urls.
+func ISO(urls []string, opts ISOOptions) (string, error) {
 	errs := map[string]string{}
 
 	for _, u := range urls {
-		err := downloadISO(u, skipChecksum)
-		if err != nil {
+		if err := downloadISO(u, opts); err != nil {
 			klog.Errorf("Unable to download %s: %v", u, err)
 			errs[u] = err.Error()
 			continue
@@ -103,8 +111,8 @@ func ISO(urls []string, skipChecksum bool) (string, error) {
 	return "", errors.New(msg.String())
 }
 
-// downloadISO downloads an ISO URL
-func downloadISO(isoURL string, skipChecksum bool) error {
+// downloadISO downloads an ISO URL and optionally verifies its SHA-256 digest.
+func downloadISO(isoURL string, opts ISOOptions) error {
 	u, err := url.Parse(isoURL)
 	if err != nil {
 		return fmt.Errorf("url.parse %q: %w", isoURL, err)
@@ -115,9 +123,18 @@ func downloadISO(isoURL string, skipChecksum bool) error {
 		return nil
 	}
 
+	var expectedHex string
+	if strings.TrimSpace(opts.ExpectedSHA256) != "" {
+		expectedHex, err = parseSHA256Digest(opts.ExpectedSHA256)
+		if err != nil {
+			return fmt.Errorf("invalid expected sha256: %w", err)
+		}
+	}
+
 	// Lock before we check for existence to avoid thundering herd issues
 	dst := localISOPath(u)
-	if err := os.MkdirAll(filepath.Dir(dst), 0777); err != nil {
+	cacheDir := filepath.Dir(dst)
+	if err := os.MkdirAll(cacheDir, 0o777); err != nil {
 		return fmt.Errorf("making cache image directory: %s: %w", dst, err)
 	}
 	spec := lock.PathMutexSpec(dst)
@@ -135,10 +152,100 @@ func downloadISO(isoURL string, skipChecksum bool) error {
 
 	out.Step(style.ISODownload, "Downloading VM boot image ...")
 
-	urlWithChecksum := isoURL + "?checksum=file:" + isoURL + ".sha256"
-	if skipChecksum {
-		urlWithChecksum = isoURL
+	if expectedHex == "" && opts.VerifySidecar {
+		expectedHex, err = fetchSidecarSHA256(u, cacheDir)
+		if err != nil {
+			return fmt.Errorf("fetching checksum sidecar: %w", err)
+		}
 	}
 
-	return download(urlWithChecksum, dst)
+	stagingFile, err := os.CreateTemp(cacheDir, filepath.Base(dst)+".staging-*")
+	if err != nil {
+		return fmt.Errorf("create staging iso: %w", err)
+	}
+	stagingDst := stagingFile.Name()
+	if err := stagingFile.Close(); err != nil {
+		return fmt.Errorf("close staging iso: %w", err)
+	}
+	defer func() {
+		_ = os.Remove(stagingDst)
+		_ = os.Remove(stagingDst + ".download")
+	}()
+
+	if err := download(isoURL, stagingDst); err != nil {
+		return err
+	}
+
+	if expectedHex != "" {
+		if err := verifyFileSHA256(stagingDst, expectedHex); err != nil {
+			return fmt.Errorf("verifying %s: %w", isoURL, err)
+		}
+	}
+
+	return os.Rename(stagingDst, dst)
+}
+
+func fetchSidecarSHA256(isoParsedURL *url.URL, workDir string) (string, error) {
+	sidecarURL := *isoParsedURL
+	sidecarURL.Path += ".sha256"
+
+	tmpFile, err := os.CreateTemp(workDir, "iso-checksum-*")
+	if err != nil {
+		return "", fmt.Errorf("create checksum temp file: %w", err)
+	}
+	tmpPath := tmpFile.Name()
+	if err := tmpFile.Close(); err != nil {
+		return "", fmt.Errorf("close checksum temp file: %w", err)
+	}
+	defer func() {
+		_ = os.Remove(tmpPath)
+		_ = os.Remove(tmpPath + ".download")
+	}()
+
+	if err := download(sidecarURL.String(), tmpPath); err != nil {
+		return "", err
+	}
+
+	data, err := os.ReadFile(tmpPath)
+	if err != nil {
+		return "", fmt.Errorf("read checksum file: %w", err)
+	}
+	fields := strings.Fields(string(data))
+	if len(fields) == 0 {
+		return "", errors.New("empty sha256 checksum file")
+	}
+	return parseSHA256Digest(fields[0])
+}
+
+func parseSHA256Digest(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	trimmed = strings.TrimPrefix(strings.ToLower(trimmed), "sha256:")
+	decoded, err := hex.DecodeString(trimmed)
+	if err != nil {
+		return "", fmt.Errorf("decode hex digest: %w", err)
+	}
+	if len(decoded) != sha256.Size {
+		return "", fmt.Errorf("unexpected digest byte length %d (want %d)", len(decoded), sha256.Size)
+	}
+	return trimmed, nil
+}
+
+func verifyFileSHA256(filePath, expectedHex string) error {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return fmt.Errorf("open downloaded iso: %w", err)
+	}
+	defer func() {
+		_ = f.Close()
+	}()
+
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return fmt.Errorf("hash downloaded iso: %w", err)
+	}
+	actualHex := hex.EncodeToString(h.Sum(nil))
+	if actualHex != expectedHex {
+		return fmt.Errorf("sha256 checksum mismatch: got %s, want %s", actualHex, expectedHex)
+	}
+	return nil
 }
