@@ -68,26 +68,47 @@ var requiredDirectories = []string{
 	vmpath.GuestCertStoreDir,
 }
 
-// StartHost starts a host VM.
+// StartHost starts a host VM. The bool reports whether the host existed before
+// the attempt; on lock or existence-check errors it is conservatively true,
+// because existence is unknown and callers should not delete a preexisting host.
+// An SSH config refresh failure is reported as a warning and does not fail startup.
 func StartHost(api libmachine.API, cfg *config.ClusterConfig, n *config.Node) (*host.Host, bool, error) {
 	machineName := config.MachineName(*cfg, *n)
+
+	// Always acquire the per-machine lifecycle lock before the driver lock.
+	// It serializes start, stop and delete for this machine; the driver lock
+	// also protects driver-wide or per-profile boot and certificate work.
+	lifecycle, err := acquireMachineLifecycleLock(machineName)
+	if err != nil {
+		return nil, true, fmt.Errorf("lifecycle lock: %w", err)
+	}
+	defer lifecycle.Release()
 
 	// Prevent machine-driver boot races, as well as our own certificate race
 	releaser, err := acquireMachinesLock(machineName, cfg.Driver)
 	if err != nil {
-		return nil, false, fmt.Errorf("boot lock: %w", err)
+		return nil, true, fmt.Errorf("boot lock: %w", err)
 	}
 	start := time.Now()
+	started := false
+	attemptedStart := false
 	defer func() {
+		if attemptedStart && !started {
+			if err := invalidateSSHConfig(machineName); err != nil {
+				out.WarningT("Unable to remove stale SSH config for {{.node}}: {{.error}}", out.V{"node": machineName, "error": err})
+			}
+		}
 		klog.Infof("releasing machines lock for %q, held for %s", machineName, time.Since(start))
 		releaser.Release()
 	}()
 
 	exists, err := api.Exists(machineName)
 	if err != nil {
-		return nil, false, fmt.Errorf("exists: %s: %w", machineName, err)
+		// Existence is unknown; do not let the caller delete a preexisting host.
+		return nil, true, fmt.Errorf("exists: %s: %w", machineName, err)
 	}
 	var h *host.Host
+	attemptedStart = true
 	if !exists {
 		klog.Infof("Provisioning new machine with config: %+v %+v", cfg, n)
 		h, err = createHost(api, cfg, n)
@@ -98,7 +119,22 @@ func StartHost(api libmachine.API, cfg *config.ClusterConfig, n *config.Node) (*
 	if err != nil {
 		return h, exists, err
 	}
-	return h, exists, ensureSyncedGuestClock(h, cfg.Driver)
+	if err := ensureSyncedGuestClock(h, cfg.Driver); err != nil {
+		return h, exists, err
+	}
+	if err := WriteSSHConfig(h); err != nil {
+		out.WarningT("Unable to update SSH config for {{.node}}: {{.error}}", out.V{"node": h.Name, "error": err})
+	}
+	started = true
+	return h, exists, nil
+}
+
+// acquireMachineLifecycleLock also covers machines whose driver metadata has
+// not yet been written, such as a container being created during start.
+func acquireMachineLifecycleLock(name string) (lock.Releaser, error) {
+	spec := lock.PathMutexSpec(filepath.Join(localpath.MiniPath(), "machines", "lifecycle", name))
+	spec.Timeout = 13 * time.Minute
+	return lock.Acquire(spec)
 }
 
 // engineOptions returns docker engine options for the dockerd running inside minikube
