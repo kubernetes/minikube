@@ -56,6 +56,45 @@ func TestParseMountString(t *testing.T) {
 			},
 		},
 		{
+			Name:        "windows style lowercase drive",
+			MountString: "c:\\Windows\\Path:/foo",
+			ExpectErr:   false,
+			ExpectedMount: Mount{
+				HostPath:      "c:\\Windows\\Path",
+				ContainerPath: "/foo",
+			},
+		},
+		{
+			Name:        "windows style lowercase drive with slashes read only",
+			MountString: "c:/Windows/Path:/foo:ro",
+			ExpectErr:   false,
+			ExpectedMount: Mount{
+				HostPath:      "c:/Windows/Path",
+				ContainerPath: "/foo",
+				Readonly:      true,
+			},
+		},
+		{
+			Name:        "single letter volume read only",
+			MountString: "a:/foo:ro",
+			ExpectErr:   false,
+			ExpectedMount: Mount{
+				HostPath:      "a",
+				ContainerPath: "/foo",
+				Readonly:      true,
+			},
+		},
+		{
+			Name:        "linux rprivate",
+			MountString: "/foo:/bar:rprivate",
+			ExpectErr:   false,
+			ExpectedMount: Mount{
+				HostPath:      "/foo",
+				ContainerPath: "/bar",
+				Propagation:   MountPropagationNone,
+			},
+		},
+		{
 			Name:        "windows style read/write",
 			MountString: "C:\\Windows\\Path:/foo:rw",
 			ExpectErr:   false,
