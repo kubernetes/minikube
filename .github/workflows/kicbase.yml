@@ -9,15 +9,15 @@ on:
         type: string
         required: true
       registry:
-        description: "Override registry (blank: vars.KICBASE_REGISTRY or docker.io)"
+        description: "Override registry (blank: vars.KICBASE_REGISTRY or quay.io)"
         type: string
         required: false
       repo:
-        description: "Override registry org or username (blank: vars.KICBASE_REPO or kicbase)"
+        description: "Override registry org or username (blank: vars.KICBASE_REPO or minikube)"
         type: string
         required: false
       image:
-        description: "Override image name (blank: vars.KICBASE_IMAGE or build)"
+        description: "Override image name (blank: vars.KICBASE_IMAGE or build/kicbase)"
         type: string
         required: false
 
@@ -34,11 +34,12 @@ env:
     ]
   # Image parameters: <registry>/<repo>/<image>:<KIC_VERSION>. Blank
   # workflow_dispatch inputs fall back to vars.KICBASE_* and then to the static
-  # defaults, which reproduce docker.io/kicbase/build.
-  # Login uses secrets.REGISTRY_USER / secrets.REGISTRY_PASSWORD, shared with the toolchain and ISO builds.
-  KICBASE_REGISTRY: ${{ inputs.registry || vars.KICBASE_REGISTRY || 'docker.io' }}
-  KICBASE_REPO: ${{ inputs.repo || vars.KICBASE_REPO || 'kicbase' }}
-  KICBASE_IMAGE: ${{ inputs.image || vars.KICBASE_IMAGE || 'build' }}
+  # defaults, which produce quay.io/minikube/build/kicbase.
+  # Login uses secrets.QUAY_IO_BUILD_USER / secrets.QUAY_IO_BUILD_PASSWORD,
+  # shared with the toolchain and ISO builds.
+  KICBASE_REGISTRY: ${{ inputs.registry || vars.KICBASE_REGISTRY || 'quay.io' }}
+  KICBASE_REPO: ${{ inputs.repo || vars.KICBASE_REPO || 'minikube' }}
+  KICBASE_IMAGE: ${{ inputs.image || vars.KICBASE_IMAGE || 'build/kicbase' }}
   # Commit status reported on the PR head, like a prow job context.
   STATUS_CONTEXT: Kicbase / build
   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
@@ -429,8 +430,8 @@ jobs:
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.KICBASE_REGISTRY }}
-          username: ${{ secrets.REGISTRY_USER }}
-          password: ${{ secrets.REGISTRY_PASSWORD }}
+          username: ${{ secrets.QUAY_IO_BUILD_USER }}
+          password: ${{ secrets.QUAY_IO_BUILD_PASSWORD }}
 
       - name: Publish kicbase image
         id: publish
