@@ -202,3 +202,43 @@ func TestISOAllSourcesFail(t *testing.T) {
 		t.Errorf("ISO was cached after a failed download: %v", err)
 	}
 }
+
+func TestISOQueryParametersPreserved(t *testing.T) {
+	t.Run("external checksum", func(t *testing.T) {
+		setupTestMiniHome(t)
+		var gotSrc string
+		DownloadMock = func(src, dst string) error {
+			gotSrc = src
+			return os.WriteFile(dst, []byte("iso"), 0o644)
+		}
+
+		isoURL := "https://mirror.example.com/minikube-v1.40.0-amd64.iso?token=abc"
+		iso := Artifact{Sources: []string{isoURL}, externalChecksum: true}
+		if _, err := ISO(iso); err != nil {
+			t.Fatal(err)
+		}
+		want := isoURL + "&checksum=file:https://mirror.example.com/minikube-v1.40.0-amd64.iso.sha256?token=abc"
+		if gotSrc != want {
+			t.Errorf("downloaded %q, want %q", gotSrc, want)
+		}
+	})
+
+	t.Run("digest", func(t *testing.T) {
+		setupTestMiniHome(t)
+		var gotSrc string
+		DownloadMock = func(src, dst string) error {
+			gotSrc = src
+			return os.WriteFile(dst, []byte("iso"), 0o644)
+		}
+
+		isoURL := "https://mirror.example.com/minikube-v1.40.0-amd64.iso?token=abc"
+		iso := Artifact{Sources: []string{isoURL}, Digests: &Digests{Image: "sha256:def"}}
+		if _, err := ISO(iso); err != nil {
+			t.Fatal(err)
+		}
+		want := isoURL + "&checksum=sha256:def"
+		if gotSrc != want {
+			t.Errorf("downloaded %q, want %q", gotSrc, want)
+		}
+	})
+}
