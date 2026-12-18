@@ -35,3 +35,6 @@ jobs:
       - name: make site-build
         timeout-minutes: 10
         run: make site-build
+      - name: make site-linkcheck
+        timeout-minutes: 5
+        run: make site-linkcheck

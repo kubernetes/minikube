@@ -62,6 +62,7 @@ var stderrAllowRe = regexp.MustCompile(strings.Join(stderrAllow, "|"))
 
 // TestErrorSpam asserts that there are no unexpected errors displayed in minikube command outputs.
 func TestErrorSpam(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if NoneDriver() {
 		t.Skip("skipping: none driver always shows a warning: https://github.com/kubernetes/minikube/issues/24147")
 	}

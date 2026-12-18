@@ -30,8 +30,6 @@ docker login -u ${DOCKERHUB_USER} -p ${DOCKERHUB_PASS}
 # install cron jobs
 source ./hack/jenkins/installers/check_install_linux_crons.sh
 
-./hack/jenkins/build_changelog.sh ./deploy/kicbase/CHANGELOG
-
 export GOBIN=/usr/local/go/bin
 export PATH=$PATH:$GOBIN
 

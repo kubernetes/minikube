@@ -38,6 +38,7 @@ import (
 
 // TestScheduledStopWindows tests the schedule stop functionality on Windows
 func TestScheduledStopWindows(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if runtime.GOOS != "windows" {
 		t.Skip("test only runs on windows")
 	}
@@ -72,6 +73,7 @@ func TestScheduledStopWindows(t *testing.T) {
 
 // TestScheduledStopUnix tests the schedule stop functionality on Unix
 func TestScheduledStopUnix(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if runtime.GOOS == "windows" {
 		t.Skip("test only runs on unix")
 	}

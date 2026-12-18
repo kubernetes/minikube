@@ -18,6 +18,31 @@ package constants
 
 var (
 	KubeadmImages = map[string]map[string]string{
+		"v1.38.0": {
+			"coredns/coredns": "v1.15.0",
+			"etcd":            "3.7.3-0",
+			"pause":           "3.10.2",
+		},
+		"v1.38.0-rc.1": {
+			"coredns/coredns": "v1.15.0",
+			"etcd":            "3.7.3-0",
+			"pause":           "3.10.2",
+		},
+		"v1.37.4": {
+			"coredns/coredns": "v1.14.6",
+			"etcd":            "3.7.0-0",
+			"pause":           "3.10.2",
+		},
+		"v1.36.8": {
+			"coredns/coredns": "v1.14.2",
+			"etcd":            "3.6.8-0",
+			"pause":           "3.10.2",
+		},
+		"v1.35.12": {
+			"coredns/coredns": "v1.13.1",
+			"etcd":            "3.6.6-0",
+			"pause":           "3.10.1",
+		},
 		"v1.38.0-rc.0": {
 			"coredns/coredns": "v1.15.0",
 			"etcd":            "3.7.3-0",

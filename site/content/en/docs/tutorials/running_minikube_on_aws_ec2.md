@@ -75,7 +75,7 @@ docker run --rm hello-world
 
 ## Install minikube
 
-See the [official install guide](https://minikube.sigs.k8s.io/docs/start/) for full options. The quick Linux path:
+See the [official install guide]({{< relref "/docs/start" >}}) for full options. The quick Linux path:
 
 ```bash
 curl -fSLO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
@@ -88,7 +88,7 @@ minikube version
 
 ## Install kubectl
 
-See the [kubectl handbook](https://minikube.sigs.k8s.io/docs/handbook/kubectl/) for usage tips with minikube. The quick install:
+See the [kubectl handbook]({{< relref "/docs/handbook/kubectl.md" >}}) for usage tips with minikube. The quick install:
 
 ```bash
 curl -fSLO "https://dl.k8s.io/release/$(curl -fSL https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
@@ -221,8 +221,8 @@ You can also resize the EBS volume in AWS Console without losing the instance.
 
 ## Next steps
 
-- Deploy your first app: [Hello minikube]({{< ref "/docs/start" >}})
-- Try multi-node clusters: [multi_node tutorial]({{< ref "/docs/tutorials/multi_node" >}})
+- Deploy your first app: [Hello minikube]({{< relref "/docs/start" >}})
+- Try multi-node clusters: [multi_node tutorial]({{< relref "/docs/tutorials/multi_node" >}})
 - Explore add-ons: `minikube addons list`
 
 ## Notes

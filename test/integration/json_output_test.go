@@ -33,6 +33,7 @@ import (
 
 // TestJSONOutput makes sure json output works properly for the start, pause, unpause, and stop commands
 func TestJSONOutput(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	profile := UniqueProfileName("json-output")
 	ctx, cancel := context.WithTimeout(context.Background(), Minutes(40))
 	defer Cleanup(t, profile, cancel)

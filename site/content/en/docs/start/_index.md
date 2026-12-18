@@ -17,7 +17,7 @@ All you need is Docker (or similarly compatible) container or a Virtual Machine 
 * 20GB of free disk space
 * Internet connection
 * macOS: one of the three latest major versions
-* Container or virtual machine manager, such as: [Docker]({{<ref "/docs/drivers/docker">}}), [QEMU]({{<ref "/docs/drivers/qemu">}}), [Hyper-V]({{<ref "/docs/drivers/hyperv">}}), [KVM]({{<ref "/docs/drivers/kvm2">}}), [Parallels]({{<ref "/docs/drivers/parallels">}}), [Podman]({{<ref "/docs/drivers/podman">}}), [VirtualBox]({{<ref "/docs/drivers/virtualbox">}}), or [VMware Fusion/Workstation]({{<ref "/docs/drivers/vmware">}})
+* Container or virtual machine manager, such as: [Docker]({{<relref "/docs/drivers/docker">}}), [QEMU]({{<relref "/docs/drivers/qemu">}}), [Hyper-V]({{<relref "/docs/drivers/hyperv">}}), [KVM]({{<relref "/docs/drivers/kvm2">}}), [Parallels]({{<relref "/docs/drivers/parallels">}}), [Podman]({{<relref "/docs/drivers/podman">}}), [VirtualBox]({{<relref "/docs/drivers/virtualbox">}}), or [VMware Fusion/Workstation]({{<relref "/docs/drivers/vmware">}})
 
 <h2 class="step"><span class="fa-stack fa-1x"><i class="fa fa-circle fa-stack-2x"></i><strong class="fa-stack-1x text-primary">1</strong></span>Installation</h2>
 
@@ -491,7 +491,7 @@ From a terminal with administrator access (but not logged in as root), run:
 minikube start
 ```
 
-If minikube fails to start, see the [drivers page]({{<ref "/docs/drivers">}}) for help setting up a compatible container or virtual-machine manager.
+If minikube fails to start, see the [drivers page]({{<relref "/docs/drivers">}}) for help setting up a compatible container or virtual-machine manager.
 
 <h2 class="step"><span class="fa-stack fa-1x"><i class="fa fa-circle fa-stack-2x"></i><strong class="fa-stack-1x text-primary">3</strong></span>Interact with your cluster</h2>
 
@@ -506,7 +506,7 @@ Alternatively, minikube can download the appropriate version of kubectl and you 
 ```shell
 minikube kubectl -- get po -A
 ```
-You can also make your life easier by adding the following to your shell config: (for more details see: [kubectl]({{<ref "/docs/handbook/kubectl">}}))
+You can also make your life easier by adding the following to your shell config: (for more details see: [kubectl]({{<relref "/docs/handbook/kubectl">}}))
 ```shell
 alias kubectl="minikube kubectl --"
 ```
@@ -721,11 +721,11 @@ minikube delete --all
 
 ## Take the next step
 
-* [The minikube handbook]({{<ref "/docs/handbook">}})
-* [Community-contributed tutorials]({{<ref "/docs/tutorials">}})
-* [minikube command reference]({{<ref "/docs/commands">}})
-* [Contributors guide]({{<ref "/docs/contrib">}})
-* [Principles]({{< ref "/docs/contrib/principles" >}})
+* [The minikube handbook]({{<relref "/docs/handbook">}})
+* [Community-contributed tutorials]({{<relref "/docs/tutorials">}})
+* [minikube command reference]({{<relref "/docs/commands">}})
+* [Contributors guide]({{<relref "/docs/contrib">}})
+* [Principles]({{< relref "/docs/contrib/principles" >}})
 * Take our [fast 5-question survey](https://forms.gle/Gg3hG5ZySw8c1C24A) to share your thoughts 🙏
 
 {{% alert title="Note" color="info" %}}

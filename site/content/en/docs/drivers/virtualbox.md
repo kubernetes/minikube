@@ -33,8 +33,8 @@ VirtualBox added Apple Silicon host support in **VirtualBox 7.1**. minikube's
   so this limitation does not block cluster startup.
 * **VirtualBox on Apple Silicon is still maturing.** Users may hit
   VirtualBox bugs unrelated to minikube.
-  [`vfkit`]({{< ref "/docs/drivers/vfkit" >}}) and
-  [`qemu2`]({{< ref "/docs/drivers/qemu" >}}) are also available on
+  [`vfkit`]({{< relref "/docs/drivers/vfkit" >}}) and
+  [`qemu2`]({{< relref "/docs/drivers/qemu" >}}) are also available on
   Apple Silicon and may be better suited if VirtualBox-specific features
   (e.g. a pre-existing VirtualBox workflow, GUI tooling) are not required.
 
