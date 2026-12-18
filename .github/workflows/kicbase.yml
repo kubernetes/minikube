@@ -97,13 +97,27 @@ jobs:
       run_url: ${{ steps.status.outputs.run_url }}
     steps:
       - name: Verify comment author is in OWNERS
-        if: github.event_name == 'issue_comment' && github.event.comment.user.login != 'minikube-bot' && github.event.comment.author_association != 'OWNER'
+        if: >-
+          github.event_name == 'issue_comment' &&
+          github.event.comment.user.login != 'minikube-bot' &&
+          github.event.comment.author_association != 'OWNER'
+        shell: bash -e -o pipefail {0}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COMMENT_USER: ${{ github.event.comment.user.login }}
         run: |
-          if ! gh api "repos/${GITHUB_REPOSITORY}/contents/OWNERS" -H "Accept: application/vnd.github.raw" | yq '.reviewers[], .approvers[]' | grep -qix "${COMMENT_USER}"; then
-            echo "User ${COMMENT_USER} is not in OWNERS reviewers or approvers" && exit 1
+          if ! owners=$(
+            gh api "repos/${GITHUB_REPOSITORY}/contents/OWNERS" \
+              -H "Accept: application/vnd.github.raw" |
+              yq '.reviewers[], .approvers[]'
+          ); then
+            echo "::error::Failed to read reviewers and approvers from OWNERS."
+            exit 1
+          fi
+
+          if ! grep -qix "${COMMENT_USER}" <<< "${owners}"; then
+            echo "::warning::User ${COMMENT_USER} is not in OWNERS reviewers or approvers"
+            exit 1
           fi
 
       - name: Validate input
