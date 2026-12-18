@@ -97,6 +97,7 @@ jobs:
       run_url: ${{ steps.status.outputs.run_url }}
     steps:
       - name: Verify comment author is in OWNERS
+        id: owners
         if: >-
           github.event_name == 'issue_comment' &&
           github.event.comment.user.login != 'minikube-bot' &&
@@ -111,12 +112,16 @@ jobs:
               -H "Accept: application/vnd.github.raw" |
               yq '.reviewers[], .approvers[]'
           ); then
-            echo "::error::Failed to read reviewers and approvers from OWNERS."
+            reason="Failed to read reviewers and approvers from OWNERS."
+            echo "error=${reason}" >> "$GITHUB_OUTPUT"
+            echo "::error::${reason}"
             exit 1
           fi
 
           if ! grep -qix "${COMMENT_USER}" <<< "${owners}"; then
-            echo "::warning::User ${COMMENT_USER} is not in OWNERS reviewers or approvers"
+            reason="User ${COMMENT_USER} is not in OWNERS reviewers or approvers."
+            echo "error=${reason}" >> "$GITHUB_OUTPUT"
+            echo "::warning::${reason}"
             exit 1
           fi
 
@@ -138,6 +143,9 @@ jobs:
               ;;
           esac
 
+          echo "pr_number=${PR_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "Validated PR number: ${PR_NUMBER}"
+
           # Docker reference syntax: lowercase components joined by '.', '_' or '-', with path
           # levels separated by '/'.
           component='[a-z0-9]+([._-][a-z0-9]+)*'
@@ -156,9 +164,6 @@ jobs:
           fi
 
           image_ref="${KICBASE_REGISTRY}/${KICBASE_REPO}/${KICBASE_IMAGE}"
-
-          echo "pr_number=${PR_NUMBER}" >> "$GITHUB_OUTPUT"
-          echo "Validated PR number: ${PR_NUMBER}"
 
           echo "image_ref=${image_ref}" >> "$GITHUB_OUTPUT"
           echo "Validated image reference: ${image_ref}"
@@ -186,14 +191,15 @@ jobs:
           echo "kic_version=${kic_version}" >> "$GITHUB_OUTPUT"
           echo "Using KIC version: $kic_version"
 
-      # Resolves the PR head from the API and pins the rest of the workflow to that exact
-      # commit. No code from the PR runs in this step; the steps that do run code from the PR
-      # do not get the token.
+      # Resolve the author and head even if an earlier check rejected the run,
+      # so the start comment can address the PR author. On success, this pins
+      # the build to the resolved commit. This step only reads PR metadata.
       - name: Resolve PR head
         id: pr
+        if: always() && (steps.input.outputs.pr_number || github.event.issue.number)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ steps.input.outputs.pr_number }}
+          PR_NUMBER: ${{ steps.input.outputs.pr_number || github.event.issue.number }}
         run: |
           pr_json=$(
             gh pr view "${PR_NUMBER}" \
@@ -225,7 +231,7 @@ jobs:
           COMMENT_AT: ${{ github.event.comment.created_at }}
         run: |
           fail() {
-            echo "failure_reason=$1" >> "$GITHUB_OUTPUT"
+            echo "error=$1" >> "$GITHUB_OUTPUT"
             echo "::error::$1 ${2:-}"
             exit 1
           }
@@ -277,18 +283,36 @@ jobs:
             -f description="Building kicbase image..."
           echo "run_url=${RUN_URL}" >> "$GITHUB_OUTPUT"
 
-      - name: Report start failure
-        if: failure() && steps.pr.outputs.head_sha != ''
+      # Only runs admitted by the start job's condition get a comment. A failed
+      # notification must not prevent an otherwise successful start from building.
+      - name: Post start comment
+        if: always() && (steps.input.outputs.pr_number || github.event.issue.number)
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ steps.input.outputs.pr_number }}
-          FAILURE_REASON: ${{ steps.comment.outputs.failure_reason }}
+          PR_NUMBER: ${{ steps.input.outputs.pr_number || github.event.issue.number }}
           PR_AUTHOR: ${{ steps.pr.outputs.pr_author }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+          STATUS_OUTCOME: ${{ steps.status.outcome }}
+          ERROR: ${{ steps.owners.outputs.error || steps.comment.outputs.error }}
         run: |
-          body="Hi @${PR_AUTHOR}, the kicbase build did not start. ${FAILURE_REASON:-See the workflow logs for details}."
-          gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "${body}
+          if [ "${STATUS_OUTCOME}" = success ]; then
+            emoji=😄
+            result=started
+          else
+            emoji=❌
+            result="did not start"
+          fi
 
-          Workflow logs: ${RUN_URL}"
+          greeting="${emoji} Hey${PR_AUTHOR:+ @${PR_AUTHOR}},"
+          body="${greeting} kicbase [run #${GITHUB_RUN_NUMBER}](${RUN_URL}) ${result}${HEAD_SHA:+ for ${HEAD_SHA}}"
+          if [ "${STATUS_OUTCOME}" != success ]; then
+            details="${ERROR:-Check the logs in the linked run for more details.}"
+            body="${body}
+
+          ${details}"
+          fi
+          gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "${body}"
 
   build:
     name: build (${{ matrix.arch }})
