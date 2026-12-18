@@ -141,13 +141,13 @@ jobs:
             fail "Invalid image '${KICBASE_IMAGE}': expected a lowercase path without a tag, e.g. build"
           fi
 
-          IMAGE_REF="${KICBASE_REGISTRY}/${KICBASE_REPO}/${KICBASE_IMAGE}"
+          image_ref="${KICBASE_REGISTRY}/${KICBASE_REPO}/${KICBASE_IMAGE}"
 
           echo "pr_number=${PR_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "Validated PR number: ${PR_NUMBER}"
 
-          echo "image_ref=${IMAGE_REF}" >> "$GITHUB_OUTPUT"
-          echo "Validated image reference: ${IMAGE_REF}"
+          echo "image_ref=${image_ref}" >> "$GITHUB_OUTPUT"
+          echo "Validated image reference: ${image_ref}"
 
       # Export BUILD_MATRIX because strategy.matrix can read job outputs, but not workflow env.
       - name: Export build matrix
@@ -167,10 +167,10 @@ jobs:
         env:
           PR_NUMBER: ${{ steps.input.outputs.pr_number }}
         run: |
-          KV=$(grep -E "Version =" pkg/drivers/kic/types.go | cut -d \" -f 2 | cut -d "-" -f 1)
-          KIC_VERSION="${KV}-$(date +%s)-${PR_NUMBER}"
-          echo "kic_version=${KIC_VERSION}" >> "$GITHUB_OUTPUT"
-          echo "Using KIC version: $KIC_VERSION"
+          kv=$(grep -E "Version =" pkg/drivers/kic/types.go | cut -d \" -f 2 | cut -d "-" -f 1)
+          kic_version="${kv}-$(date +%s)-${PR_NUMBER}"
+          echo "kic_version=${kic_version}" >> "$GITHUB_OUTPUT"
+          echo "Using KIC version: $kic_version"
 
       # Resolves the PR head from the API and pins the rest of the workflow to that exact
       # commit. No code from the PR runs in this step; the steps that do run code from the PR
@@ -181,14 +181,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.input.outputs.pr_number }}
         run: |
-          PR_JSON=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json author,headRefOid,headRepositoryOwner,headRepository)
-          HEAD_SHA=$(jq --raw-output '.headRefOid' <<< "$PR_JSON")
-          PR_REPO=$(jq --raw-output '.headRepositoryOwner.login + "/" + .headRepository.name' <<< "$PR_JSON")
-          PR_AUTHOR=$(jq --raw-output '.author.login // empty' <<< "$PR_JSON")
-          echo "head_sha=${HEAD_SHA}" >> "$GITHUB_OUTPUT"
-          echo "pr_author=${PR_AUTHOR}" >> "$GITHUB_OUTPUT"
-          echo "pr_repo=${PR_REPO}" >> "$GITHUB_OUTPUT"
-          echo "Resolved head: $HEAD_SHA ($PR_REPO), PR author: $PR_AUTHOR"
+          pr_json=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json author,headRefOid,headRepositoryOwner,headRepository)
+          head_sha=$(jq --raw-output '.headRefOid' <<< "$pr_json")
+          pr_repo=$(jq --raw-output '.headRepositoryOwner.login + "/" + .headRepository.name' <<< "$pr_json")
+          pr_author=$(jq --raw-output '.author.login // empty' <<< "$pr_json")
+          echo "head_sha=${head_sha}" >> "$GITHUB_OUTPUT"
+          echo "pr_author=${pr_author}" >> "$GITHUB_OUTPUT"
+          echo "pr_repo=${pr_repo}" >> "$GITHUB_OUTPUT"
+          echo "Resolved head: $head_sha ($pr_repo), PR author: $pr_author"
 
       # The build runs PR code and publishes an image. Verify that the comment
       # approves the head we are about to build, not an earlier revision. Reject it if:
@@ -267,8 +267,8 @@ jobs:
           FAILURE_REASON: ${{ steps.comment.outputs.failure_reason }}
           PR_AUTHOR: ${{ steps.pr.outputs.pr_author }}
         run: |
-          BODY="Hi @${PR_AUTHOR}, the kicbase build did not start. ${FAILURE_REASON:-See the workflow logs for details}."
-          gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "${BODY}
+          body="Hi @${PR_AUTHOR}, the kicbase build did not start. ${FAILURE_REASON:-See the workflow logs for details}."
+          gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "${body}
 
           Workflow logs: ${RUN_URL}"
 
@@ -324,9 +324,9 @@ jobs:
         env:
           KIC_VERSION: ${{ needs.start.outputs.kic_version }}
         run: |
-          KIC_VARS=$(make -s KIC_VERSION="${KIC_VERSION}" --eval='print-kic-vars: ; @echo "version_json=$(VERSION_JSON)"; echo "commit_sha=$(VERSION)-$(COMMIT_NOQUOTES)"' print-kic-vars)
-          echo "${KIC_VARS}" >> "$GITHUB_OUTPUT"
-          echo "KIC vars: ${KIC_VARS}"
+          kic_vars=$(make -s KIC_VERSION="${KIC_VERSION}" --eval='print-kic-vars: ; @echo "version_json=$(VERSION_JSON)"; echo "commit_sha=$(VERSION)-$(COMMIT_NOQUOTES)"' print-kic-vars)
+          echo "${kic_vars}" >> "$GITHUB_OUTPUT"
+          echo "KIC vars: ${kic_vars}"
 
       - name: Build kicbase image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -440,12 +440,12 @@ jobs:
           HEAD_SHA: ${{ needs.start.outputs.head_sha }}
         run: |
           # The combined status contains only the latest status for each context.
-          if ! STATUS_TARGET_URL=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/status?per_page=100" \
+          if ! status_target_url=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/status?per_page=100" \
             --jq '.statuses[] | select(.context == env.STATUS_CONTEXT) | .target_url // empty'); then
             echo "::error::Failed to fetch the kicbase commit status."
             exit 1
           fi
-          if [ -z "${RUN_URL}" ] || [ "${STATUS_TARGET_URL}" != "${RUN_URL}" ]; then
+          if [ -z "${RUN_URL}" ] || [ "${status_target_url}" != "${RUN_URL}" ]; then
             echo "::warning::This run no longer owns the kicbase commit status; skipping updates and reporting."
             exit 0
           fi
