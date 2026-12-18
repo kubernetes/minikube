@@ -30,7 +30,7 @@ ARG CRI_DOCKERD_VERSION="v0.4.11"
 ARG CRI_DOCKERD_COMMIT="166a68d3d648f3c84003db456b40adf13779af72"
 ARG CNI_PLUGINS_VERSION="v1.10.0"
 ARG TARGETARCH
-ARG NERDCTL_VERSION="2.4.2"
+ARG NERDCTL_VERSION="2.4.3"
 ARG NERDCTLD_VERSION="0.7.0"
 
 # copy in static files (configs, scripts)
@@ -41,7 +41,6 @@ COPY containerd.toml /etc/containerd/config.toml
 COPY containerd_docker_io_hosts.toml /etc/containerd/certs.d/docker.io/hosts.toml
 COPY clean-install /usr/local/bin/clean-install
 COPY entrypoint /usr/local/bin/entrypoint
-COPY CHANGELOG ./CHANGELOG
 COPY nerdctld/nerdctl.socket /usr/local/lib/systemd/system/nerdctl.socket
 COPY nerdctld/nerdctl.service /usr/local/lib/systemd/system/nerdctl.service
 COPY auto-pause-${TARGETARCH} /bin/auto-pause

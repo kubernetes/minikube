@@ -60,6 +60,10 @@ See [main_test.go](https://github.com/kubernetes/minikube/blob/master/test/integ
 make integration TEST_ARGS="-test.parallel=1"
 ```
 
+### Docker runtime compatibility
+
+Integration tests that use a Kubernetes version, including download-only tests, should call `MaybeSkipDockerRuntime(t)` before setup. The helper skips the Docker container runtime with Kubernetes 1.38 and newer. If a test selects a Kubernetes version, pass it to the guard; otherwise the guard uses the default. When subtests select different versions, call the guard in each subtest.
+
 ### Testing philosophy
 
 - Tests should be so simple as to be correct by inspection

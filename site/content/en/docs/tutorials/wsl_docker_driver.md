@@ -52,9 +52,9 @@ With the Docker driver on Windows and WSL 2, the minikube node runs inside a con
   minikube tunnel
   ```
 
-For more ways to reach your applications, see the [Accessing apps]({{<ref "/docs/handbook/accessing">}}) handbook page.
+For more ways to reach your applications, see the [Accessing apps]({{<relref "/docs/handbook/accessing">}}) handbook page.
 
 ## See also
 
-- [Docker driver]({{<ref "/docs/drivers/docker">}})
-- [Accessing apps]({{<ref "/docs/handbook/accessing">}})
+- [Docker driver]({{<relref "/docs/drivers/docker">}})
+- [Accessing apps]({{<relref "/docs/handbook/accessing">}})

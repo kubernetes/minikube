@@ -9,7 +9,7 @@ description: >
 
 Minikube supports creating addons that are deployed via Helm charts. This allows for more complex applications to be managed as addons. This guide will walk you through creating a Helm-based addon.
 
-For a general overview of creating addons, please see the [Creating a new addon](https://minikube.sigs.k8s.io/docs/contrib/addons/) guide first. This guide focuses on the specifics of Helm-based addons.
+For a general overview of creating addons, please see the [Creating a new addon]({{< relref "/docs/contrib/addons.en.md" >}}) guide first. This guide focuses on the specifics of Helm-based addons.
 
 ## Creating a Helm-based addon
 

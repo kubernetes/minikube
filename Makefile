@@ -22,9 +22,10 @@ VERSION ?= v$(RAW_VERSION)
 KUBERNETES_VERSION ?= $(shell grep -E "DefaultKubernetesVersion =" pkg/minikube/constants/constants.go | cut -d \" -f2)
 KIC_VERSION ?= $(shell grep -E "Version =" pkg/drivers/kic/types.go | cut -d \" -f2)
 HUGO_VERSION ?= $(shell grep -E "HUGO_VERSION = \"" netlify.toml | cut -d \" -f2)
+HTMLTEST_VERSION ?= v0.17.0
 
 # Default to .0 for higher cache hit rates, as build increments typically don't require new ISO versions
-ISO_VERSION ?= v1.39.0-1796458544-24190
+ISO_VERSION ?= v1.39.0-1797063885-24243
 
 # Dashes are valid in semver, but not Linux packaging. Use ~ to delimit alpha/beta
 DEB_VERSION ?= $(subst -,~,$(RAW_VERSION))
@@ -71,7 +72,7 @@ MINIKUBE_RELEASES_URL=https://github.com/kubernetes/minikube/releases/download
 
 # latest from https://github.com/golangci/golangci-lint/releases
 # update this only by running `make update-golint-version`
-GOLINT_VERSION ?= v2.15.0
+GOLINT_VERSION ?= v2.16.0
 # see https://golangci-lint.run/docs/configuration/file/ for config details
 GOLINT_CONFIG ?= .golangci.yaml
 # Set this to --verbose to see details about the linters and formatters used
@@ -509,7 +510,10 @@ out/linters/golangci-lint-$(GOLINT_VERSION):
 	test -n "$${want}" && test "$${want}" = "$${got}"; \
 	tmpdir=$$(mktemp -d); \
 	if [ "$${os}" = "windows" ]; then \
-		unzip -q "$${archive}" -d "$${tmpdir}"; \
+		windows_tar="/c/Windows/System32/tar.exe"; \
+		windows_archive=$$(cygpath -w "$${archive}"); \
+		windows_tmpdir=$$(cygpath -w "$${tmpdir}"); \
+		"$${windows_tar}" -xf "$${windows_archive}" -C "$${windows_tmpdir}"; \
 	else \
 		tar -xzf "$${archive}" -C "$${tmpdir}"; \
 		chmod +x "$${tmpdir}/$${name}/golangci-lint"; \
@@ -689,7 +693,6 @@ build-and-upload-cri-dockerd-binaries:
 
 .PHONY: local-kicbase
 local-kicbase: ## Builds the kicbase image and tags it local/kicbase:latest and local/kicbase:$(KIC_VERSION)-$(COMMIT_SHORT)
-	touch deploy/kicbase/CHANGELOG
 	./hack/build_auto_pause.sh linux/$(GOARCH) $(CURDIR)/deploy/kicbase
 	docker build -t local/kicbase:$(KIC_VERSION) --build-arg VERSION_JSON=$(VERSION_JSON) --build-arg COMMIT_SHA=${VERSION}-$(COMMIT_NOQUOTES) --cache-from $(KICBASE_IMAGE_GCR) ./deploy/kicbase
 	docker tag local/kicbase:$(KIC_VERSION) local/kicbase:latest
@@ -811,8 +814,16 @@ site-build: site/themes/docsy/assets/vendor/bootstrap/package.js out/hugo/hugo #
 	(cd site && npm install --no-audit --no-fund)
 	(cd site && PATH="$$PWD/node_modules/.bin:$$PATH" ../out/hugo/hugo --logLevel warn)
 
+out/htmltest/htmltest:
+	mkdir -p out/htmltest
+	GOBIN=$(CURDIR)/out/htmltest go install github.com/wjdp/htmltest@$(HTMLTEST_VERSION)
+
+.PHONY: site-linkcheck
+site-linkcheck: out/htmltest/htmltest ## Check internal links in the built documentation site (run site-build first)
+	out/htmltest/htmltest --conf site/.htmltest.yml
+
 .PHONY: site
-site: site-build ## Serve the documentation site to localhost
+site: site-build site-linkcheck ## Serve the documentation site to localhost
 	(cd site && ../out/hugo/hugo serve \
 	  --disableFastRender \
 	  --navigateToChanged \

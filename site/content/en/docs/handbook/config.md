@@ -89,9 +89,9 @@ minikube start --extra-config=kubeadm.ignore-preflight-errors=SystemVerification
 
 ## Runtime configuration
 
-The default container runtime in minikube is [containerd]({{<ref "/docs/runtimes/containerd">}}).
+The default container runtime in minikube is [containerd]({{<relref "/docs/runtimes/containerd">}}).
 
-Depending on specific factors like the driver you choose, there may be recommendations of a preferred container runtime, see [drivers page]({{<ref "/docs/drivers">}}) for details.
+Depending on specific factors like the driver you choose, there may be recommendations of a preferred container runtime, see [drivers page]({{<relref "/docs/drivers">}}) for details.
 
 You can select a container runtime explicitly, for example Docker:
 
@@ -101,9 +101,9 @@ minikube start --container-runtime=docker
 
 The available options are:
 
-* [containerd]({{<ref "/docs/runtimes/containerd">}})
-* [cri-o]({{<ref "/docs/runtimes/cri-o">}})
-* [docker]({{<ref "/docs/runtimes/docker">}})
+* [containerd]({{<relref "/docs/runtimes/containerd">}})
+* [cri-o]({{<relref "/docs/runtimes/cri-o">}})
+* [docker]({{<relref "/docs/runtimes/docker">}})
 
 See <https://kubernetes.io/docs/setup/production-environment/container-runtimes/>
 

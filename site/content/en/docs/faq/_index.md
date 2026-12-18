@@ -26,11 +26,11 @@ To see the list of your current clusters, run:
 minikube profile list
 ```
 
-minikube profiles are meant to be isolated from one another, with their own settings and drivers. If you want to create a single cluster with multiple nodes, try the [multi-node feature]({{< ref "/docs/tutorials/multi_node" >}}) instead.
+minikube profiles are meant to be isolated from one another, with their own settings and drivers. If you want to create a single cluster with multiple nodes, try the [multi-node feature]({{< relref "/docs/tutorials/multi_node" >}}) instead.
 
 ## Can I use minikube as a Docker Desktop replacement?
 
-Yes! Follow our tutorial on [Using minikube as a Docker Desktop Replacement]({{< ref "/docs/tutorials/docker_desktop_replacement" >}}).
+Yes! Follow our tutorial on [Using minikube as a Docker Desktop Replacement]({{< relref "/docs/tutorials/docker_desktop_replacement" >}}).
 
 ## Can I start minikube without Kubernetes running?
 
@@ -81,13 +81,13 @@ minikube start -p p1 --driver=docker
 
 ## Does minikube support IPv6?
 
-minikube currently doesn't support IPv6. However, it is on the [roadmap]({{< ref "/docs/contrib/roadmap.en.md" >}}). You can also refer to the [open issue](https://github.com/kubernetes/minikube/issues/8535).
+minikube currently doesn't support IPv6. However, it is on the [roadmap]({{< relref "/docs/contrib/roadmap.en.md" >}}). You can also refer to the [open issue](https://github.com/kubernetes/minikube/issues/8535).
 
 ## How can I prevent password prompts on Linux?
 
 The easiest approach is to use the `docker` driver, as the backend service always runs as `root`.
 
-`none` users may want to try `CHANGE_MINIKUBE_NONE_USER=true`, where kubectl and such will work without `sudo`. See [environment variables]({{< ref "/docs/handbook/config.md#environment-variables" >}}) for more details.
+`none` users may want to try `CHANGE_MINIKUBE_NONE_USER=true`, where kubectl and such will work without `sudo`. See [environment variables]({{< relref "/docs/handbook/config.md#environment-variables" >}}) for more details.
 
 Alternatively, you can configure `sudo` to never prompt for commands issued by minikube.
 
@@ -109,7 +109,7 @@ minikube start --cpus 3 --memory 3072
 
 ## Do I need to install kubectl locally?
 
-No, minikube comes with a built-in kubectl installation. See [minikube's kubectl documentation]({{< ref "docs/handbook/kubectl.md" >}}).
+No, minikube comes with a built-in kubectl installation. See [minikube's kubectl documentation]({{< relref "docs/handbook/kubectl.md" >}}).
 
 ## How can I opt-in to beta release notifications?
 
@@ -164,7 +164,7 @@ minikube start
 
 Currently a static IP can only be set when using the Docker or Podman driver.
 
-For more details see the [static IP tutorial]({{< ref "docs/tutorials/static_ip.md" >}}).
+For more details see the [static IP tutorial]({{< relref "docs/tutorials/static_ip.md" >}}).
 
 ## How to ignore the kubeadm requirements and pre-flight checks (such as minimum CPU count)?
 

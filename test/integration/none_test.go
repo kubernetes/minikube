@@ -34,6 +34,7 @@ import (
 // TestChangeNoneUser tests to make sure the CHANGE_MINIKUBE_NONE_USER environment variable is respected
 // and changes the minikube file permissions from root to the correct user.
 func TestChangeNoneUser(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if !NoneDriver() || os.Getenv("SUDO_USER") == "" {
 		t.Skip("Test requires none driver and SUDO_USER env to not be empty")
 	}
