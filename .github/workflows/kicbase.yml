@@ -300,8 +300,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
         run: |
-          gh api --silent -X POST "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
-            -f state=pending -f context="${STATUS_CONTEXT}" -f target_url="${RUN_URL}" \
+          gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
+            --silent \
+            -X POST \
+            -f state=pending \
+            -f context="${STATUS_CONTEXT}" \
+            -f target_url="${RUN_URL}" \
             -f description="Building kicbase image..."
           echo "run_url=${RUN_URL}" >> "$GITHUB_OUTPUT"
 
@@ -370,7 +374,12 @@ jobs:
         env:
           KIC_VERSION: ${{ needs.start.outputs.kic_version }}
         run: |
-          kic_vars=$(make -s KIC_VERSION="${KIC_VERSION}" --eval='print-kic-vars: ; @echo "version_json=$(VERSION_JSON)"; echo "commit_sha=$(VERSION)-$(COMMIT_NOQUOTES)"' print-kic-vars)
+          kic_vars=$(
+            make -s \
+              KIC_VERSION="${KIC_VERSION}" \
+              --eval='print-kic-vars: ; @echo "version_json=$(VERSION_JSON)"; echo "commit_sha=$(VERSION)-$(COMMIT_NOQUOTES)"' \
+              print-kic-vars
+          )
           echo "${kic_vars}" >> "$GITHUB_OUTPUT"
           echo "KIC vars: ${kic_vars}"
 
@@ -486,8 +495,10 @@ jobs:
           HEAD_SHA: ${{ needs.start.outputs.head_sha }}
         run: |
           # The combined status contains only the latest status for each context.
-          if ! status_target_url=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/status?per_page=100" \
-            --jq '.statuses[] | select(.context == env.STATUS_CONTEXT) | .target_url // empty'); then
+          if ! status_target_url=$(
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/status?per_page=100" \
+              --jq '.statuses[] | select(.context == env.STATUS_CONTEXT) | .target_url // empty'
+          ); then
             echo "::error::Failed to fetch the kicbase commit status."
             exit 1
           fi
@@ -513,7 +524,8 @@ jobs:
         run: |
           gh pr checkout "${PR_NUMBER}"
           if [ "$(git rev-parse HEAD)" != "${EXPECTED_SHA}" ]; then
-            echo "::error::PR HEAD ($(git rev-parse HEAD)) changed during build (expected ${EXPECTED_SHA})" && exit 1
+            echo "::error::PR HEAD ($(git rev-parse HEAD)) changed during build (expected ${EXPECTED_SHA})"
+            exit 1
           fi
 
       - name: Update PR with new kicbase image
@@ -608,8 +620,12 @@ jobs:
             DESCRIPTION="Building the kicbase image failed"
             BODY="Hi @${PR_AUTHOR}, building a new kicbase image failed: see the build logs."
             # Status descriptions are limited to 140 characters.
-            gh api --silent -X POST "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
-              -f state=failure -f context="${STATUS_CONTEXT}" -f target_url="${RUN_URL}" \
+            gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
+              --silent \
+              -X POST \
+              -f state=failure \
+              -f context="${STATUS_CONTEXT}" \
+              -f target_url="${RUN_URL}" \
               -f description="${DESCRIPTION:0:140}"
           fi
           gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "${BODY}
@@ -631,8 +647,12 @@ jobs:
           UPDATE_HEAD_SHA: ${{ needs.update.outputs.update_head_sha }}
         run: |
           for STATUS_SHA in "${HEAD_SHA}" "${UPDATE_HEAD_SHA}"; do
-            gh api --silent -X POST "repos/${GITHUB_REPOSITORY}/statuses/${STATUS_SHA}" \
-              -f state=success -f context="${STATUS_CONTEXT}" -f target_url="${RUN_URL}" \
+            gh api "repos/${GITHUB_REPOSITORY}/statuses/${STATUS_SHA}" \
+              --silent \
+              -X POST \
+              -f state=success \
+              -f context="${STATUS_CONTEXT}" \
+              -f target_url="${RUN_URL}" \
               -f description="Built ${IMAGE_REF}:${KIC_VERSION} and updated the PR"
           done
           gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "Hi @${PR_AUTHOR}, we have updated your PR with the reference to the newly built kicbase image \`${IMAGE_REF}:${KIC_VERSION}\` (\`${SHA}\`).
@@ -671,8 +691,12 @@ jobs:
           sed -i 's|Version = .*|Version = \"${KIC_VERSION}\"|;s|baseImageSHA = .*|baseImageSHA = \"${DIGEST}\"|;s|gcrRepo = .*|gcrRepo = \"${IMAGE_REF}\"|;s|dockerhubRepo = .*|dockerhubRepo = \"${IMAGE_REF}\"|' pkg/drivers/kic/types.go
           \`\`\`"
             DESCRIPTION="Built ${IMAGE_REF}:${KIC_VERSION} but failed to update the PR"
-            gh api --silent -X POST "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
-              -f state=failure -f context="${STATUS_CONTEXT}" -f target_url="${RUN_URL}" \
+            gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
+              --silent \
+              -X POST \
+              -f state=failure \
+              -f context="${STATUS_CONTEXT}" \
+              -f target_url="${RUN_URL}" \
               -f description="${DESCRIPTION:0:140}"
           fi
           gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "${BODY}
