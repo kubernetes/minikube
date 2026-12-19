@@ -89,7 +89,6 @@ jobs:
       pull-requests: write
     outputs:
       pr_number: ${{ steps.input.outputs.pr_number }}
-      pr_author: ${{ steps.pr.outputs.pr_author }}
       image_ref: ${{ steps.input.outputs.image_ref }}
       build_matrix: ${{ steps.build_matrix.outputs.build_matrix }}
       kic_version: ${{ steps.tag.outputs.kic_version }}
@@ -191,9 +190,8 @@ jobs:
           echo "kic_version=${kic_version}" >> "$GITHUB_OUTPUT"
           echo "Using KIC version: $kic_version"
 
-      # Resolve the author and head even if an earlier check rejected the run,
-      # so the start comment can address the PR author. On success, this pins
-      # the build to the resolved commit. This step only reads PR metadata.
+      # Pin the build to the resolved head. Even if an earlier check failed,
+      # read the PR metadata so the rejection comment can include the SHA.
       - name: Resolve PR head
         id: pr
         if: always() && (steps.input.outputs.pr_number || github.event.issue.number)
@@ -204,17 +202,15 @@ jobs:
           pr_json=$(
             gh pr view "${PR_NUMBER}" \
               --repo "${GITHUB_REPOSITORY}" \
-              --json author,headRefOid,headRefName,headRepositoryOwner,headRepository
+              --json headRefOid,headRefName,headRepositoryOwner,headRepository
           )
           head_sha=$(jq --raw-output '.headRefOid' <<< "$pr_json")
           pr_branch=$(jq --raw-output '.headRefName' <<< "$pr_json")
           pr_repo=$(jq --raw-output '.headRepositoryOwner.login + "/" + .headRepository.name' <<< "$pr_json")
-          pr_author=$(jq --raw-output '.author.login // empty' <<< "$pr_json")
           echo "head_sha=${head_sha}" >> "$GITHUB_OUTPUT"
-          echo "pr_author=${pr_author}" >> "$GITHUB_OUTPUT"
           echo "pr_repo=${pr_repo}" >> "$GITHUB_OUTPUT"
           echo "pr_branch=${pr_branch}" >> "$GITHUB_OUTPUT"
-          echo "Resolved head: $head_sha ($pr_repo:$pr_branch), PR author: $pr_author"
+          echo "Resolved head: $head_sha ($pr_repo:$pr_branch)"
 
       # The build runs PR code and publishes an image. Verify that the comment
       # approves the head we are about to build, not an earlier revision. Reject it if:
@@ -323,7 +319,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.input.outputs.pr_number || github.event.issue.number }}
-          PR_AUTHOR: ${{ steps.pr.outputs.pr_author }}
           HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
           STATUS_OUTCOME: ${{ steps.status.outcome }}
           ERROR: ${{ steps.owners.outputs.error || steps.comment.outputs.error }}
@@ -336,8 +331,7 @@ jobs:
             result="did not start"
           fi
 
-          greeting="${emoji} Hey${PR_AUTHOR:+ @${PR_AUTHOR}},"
-          body="${greeting} kicbase [run ${GITHUB_RUN_NUMBER}#${GITHUB_RUN_ATTEMPT}](${RUN_URL}) ${result}${HEAD_SHA:+ for ${HEAD_SHA}}"
+          body="${emoji} Hey @${GITHUB_ACTOR}, kicbase [run ${GITHUB_RUN_NUMBER}#${GITHUB_RUN_ATTEMPT}](${RUN_URL}) ${result}${HEAD_SHA:+ for ${HEAD_SHA}}"
           if [ "${STATUS_OUTCOME}" != success ]; then
             details="${ERROR:-Check the logs in the linked run for more details.}"
             body="${body}
@@ -718,7 +712,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ needs.start.outputs.pr_number }}
-          PR_AUTHOR: ${{ needs.start.outputs.pr_author }}
           DIGEST: ${{ needs.push.outputs.digest }}
           STATUS_OWNED: ${{ steps.ownership.outputs.valid }}
         run: |
@@ -775,7 +768,7 @@ jobs:
           fi
 
           gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body-file - <<EOF
-          ${emoji} Hey @${PR_AUTHOR}, kicbase [run ${GITHUB_RUN_NUMBER}#${GITHUB_RUN_ATTEMPT}](${RUN_URL}) ${result} for ${START_HEAD_SHA}
+          ${emoji} Hey @${GITHUB_ACTOR}, kicbase [run ${GITHUB_RUN_NUMBER}#${GITHUB_RUN_ATTEMPT}](${RUN_URL}) ${result} for ${START_HEAD_SHA}
 
           ${details}
           EOF
