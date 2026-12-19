@@ -4,8 +4,8 @@
 # 
 ################################################################################
 
-NERDCTL_BIN_VERSION = 2.4.3
-NERDCTL_BIN_COMMIT = 8ba1a2016ddf3bc8df798d693ac66e5cdc1b97a6
+NERDCTL_BIN_VERSION = 2.4.4
+NERDCTL_BIN_COMMIT = fe971fa312af25fa7a449d725ce8ca3a54972f8a
 NERDCTL_BIN_SITE = https://github.com/containerd/nerdctl/releases/download/v$(NERDCTL_BIN_VERSION)
 NERDCTL_BIN_SOURCE = nerdctl-$(NERDCTL_BIN_VERSION)-linux-amd64.tar.gz
 NERDCTL_BIN_STRIP_COMPONENTS = 0
