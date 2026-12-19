@@ -224,7 +224,7 @@ jobs:
             fail "Failed to check for force pushes after the approval comment."
           fi
 
-          if [ -n "${late_force_pushes}" ]; then
+          if [[ -n "${late_force_pushes}" ]]; then
             fail \
               "PR was force pushed after the approval comment; comment ok-to-build-image again" \
               "force_pushed=${late_force_pushes//$'\n'/,} comment=${COMMENT_AT}"
@@ -239,7 +239,7 @@ jobs:
           fi
 
           # Without a recorded run, we cannot establish that the head predates approval.
-          if [ -z "${last_pushed_at}" ]; then
+          if [[ -z "${last_pushed_at}" ]]; then
             fail \
               "Could not determine when the PR head was pushed. Comment ok-to-build-image again once a PR workflow run is recorded" \
               "head=${HEAD_SHA} (no pull_request workflow runs found)"
@@ -247,7 +247,7 @@ jobs:
 
           # Reject approval that predates the run. This also covers comments made in
           # the few seconds between a push and GitHub creating the run.
-          if [ "${last_pushed_at}" \> "${COMMENT_AT}" ]; then
+          if [[ "${last_pushed_at}" > "${COMMENT_AT}" ]]; then
             fail \
               "PR head was pushed after the approval comment; comment ok-to-build-image again" \
               "head=${HEAD_SHA} pushed=${last_pushed_at} comment=${COMMENT_AT}"
