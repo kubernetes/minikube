@@ -17,6 +17,7 @@ limitations under the License.
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -380,5 +381,63 @@ func buildBinary(t *testing.T, src, out string) {
 	cmd := exec.Command("go", "build", "-o", out, src)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("failed to build %s: %v\nOutput: %s", out, err, string(output))
+	}
+}
+
+func TestDeleteProfileActiveProfile(t *testing.T) {
+	tests := []struct {
+		name    string
+		active  string
+		deleted string
+		want    string
+	}{
+		{"deleting the active profile unsets it", "p1", "p1", ""},
+		{"deleting another profile keeps the active profile", "p1", "p4_partial_profile_config", "p1"},
+		{"deleting the active invalid profile unsets it", "p3_invalid_profile_config", "p3_invalid_profile_config", ""},
+		{"no active profile", "", "p1", ""},
+	}
+
+	// Skip deleting hosts, keep the real kubeconfig and active profile cleanup.
+	oldDeleter := hostAndDirsDeleter
+	hostAndDirsDeleter = func(_ libmachine.API, _ *config.ClusterConfig, profileName string) error {
+		return deleteContext(profileName)
+	}
+	t.Cleanup(func() { hostAndDirsDeleter = oldDeleter })
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			td := t.TempDir()
+			if err := copy.Copy("../../../pkg/minikube/config/testdata/delete-single", td); err != nil {
+				t.Fatalf("copy: %v", err)
+			}
+			t.Setenv(localpath.MinikubeHome, td)
+			t.Setenv("KUBECONFIG", filepath.Join(td, "kubeconfig"))
+			t.Cleanup(func() { viper.Set(config.ProfileName, "") })
+
+			if err := os.MkdirAll(filepath.Dir(localpath.ConfigFile()), 0o755); err != nil {
+				t.Fatalf("create config dir: %v", err)
+			}
+			if tt.active != "" {
+				if err := cmdcfg.Set(config.ProfileName, tt.active); err != nil {
+					t.Fatalf("set active profile: %v", err)
+				}
+			}
+
+			profile, err := config.LoadProfile(tt.deleted)
+			if err != nil {
+				t.Logf("load failure: %v", err)
+			}
+			if errs := DeleteProfiles([]*config.Profile{profile}, &run.CommandOptions{}); len(errs) > 0 {
+				t.Fatalf("delete profile %q: %v", tt.deleted, errs)
+			}
+
+			got, err := cmdcfg.Get(config.ProfileName)
+			if err != nil && !errors.Is(err, config.ErrKeyNotFound) {
+				t.Fatalf("get active profile: %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("active profile after deleting %q = %q, want %q", tt.deleted, got, tt.want)
+			}
+		})
 	}
 }
