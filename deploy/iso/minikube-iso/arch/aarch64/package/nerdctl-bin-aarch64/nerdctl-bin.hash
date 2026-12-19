@@ -20,3 +20,4 @@ sha256 934ea9b00f61ab57f28e863b12ae027c83856ea9683848cb5083c298cadb4c1b  nerdctl
 sha256 2b60e7311589342abec39ffd2c172bef51da31ccc1278a89ec3aa04d1d3040bb  nerdctl-2.4.1-linux-arm64.tar.gz
 sha256 6bb9cfe435be3745c079cde6c1fd14d6515a84de2b285993d1d3e2be2c4fa36a  nerdctl-2.4.2-linux-arm64.tar.gz
 sha256 61380fec4fc6aeba88ce32137e15b6856cfaacdce1ffa3f55dc8efde3fe21336  nerdctl-2.4.3-linux-arm64.tar.gz
+sha256 b3c01d664a07052c3feec6a770c36f5e3fc86ba5dcf74963d5de11f04430c349  nerdctl-2.4.4-linux-arm64.tar.gz
