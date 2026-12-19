@@ -213,18 +213,18 @@ jobs:
           }
 
           # A force-push invalidates an earlier approval, even if it restores an old head.
-          late_force_push=$(
+          late_force_pushes=$(
             gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/events?per_page=100" \
               --jq '
                 .[]
                 | select(.event == "head_ref_force_pushed" and .created_at > env.COMMENT_AT)
                 | .created_at
-              ' | head -n1
+              '
           )
-          if [ -n "${late_force_push}" ]; then
+          if [ -n "${late_force_pushes}" ]; then
             fail \
               "PR was force pushed after the approval comment; comment ok-to-build-image again" \
-              "force_pushed=${late_force_push} comment=${COMMENT_AT}"
+              "force_pushed=${late_force_pushes//$'\n'/,} comment=${COMMENT_AT}"
           fi
 
           # PR events such as opening, pushing, or reopening create runs for the head SHA.
