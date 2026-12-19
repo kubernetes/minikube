@@ -463,10 +463,25 @@ func deleteContext(machineName string) error {
 		return DeletionError{Err: fmt.Errorf("update config: %v", err), Errtype: Fatal}
 	}
 
-	if err := cmdcfg.Unset(config.ProfileName); err != nil {
+	if err := unsetActiveProfile(machineName); err != nil {
 		return DeletionError{Err: fmt.Errorf("unset minikube profile: %v", err), Errtype: Fatal}
 	}
 	return nil
+}
+
+// unsetActiveProfile unsets the active profile if it is the deleted profile.
+func unsetActiveProfile(name string) error {
+	active, err := cmdcfg.Get(config.ProfileName)
+	if err != nil {
+		if errors.Is(err, config.ErrKeyNotFound) {
+			return nil
+		}
+		return err
+	}
+	if active != name {
+		return nil
+	}
+	return cmdcfg.Unset(config.ProfileName)
 }
 
 func deleteInvalidProfile(profile *config.Profile) []error {
@@ -487,6 +502,10 @@ func deleteInvalidProfile(profile *config.Profile) []error {
 		if err != nil {
 			errs = append(errs, DeletionError{err, Fatal})
 		}
+	}
+
+	if err := unsetActiveProfile(profile.Name); err != nil {
+		errs = append(errs, DeletionError{err, Fatal})
 	}
 	return errs
 }
