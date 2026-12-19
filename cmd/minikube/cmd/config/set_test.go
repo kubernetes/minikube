@@ -51,6 +51,12 @@ func TestSetNotAllowed(t *testing.T) {
 			t.Fatalf("Set did not return error for invalid dns-servers value")
 		}
 	})
+	t.Run("dns-search", func(t *testing.T) {
+		err := Set("dns-search", "corp.example.com,,eng.example.com")
+		if err == nil {
+			t.Fatalf("Set did not return error for invalid dns-search value")
+		}
+	})
 }
 
 func TestSetOK(t *testing.T) {
@@ -78,6 +84,16 @@ func TestSetOK(t *testing.T) {
 		err := Set("dns-servers", "8.8.8.8,1.1.1.1")
 		if err != nil {
 			t.Fatalf("Set returned error for valid dns-servers value: %+v", err)
+		}
+	})
+	t.Run("dns-search", func(t *testing.T) {
+		err := Set("dns-search", "corp.example.com,eng.example.com")
+		if err != nil {
+			t.Fatalf("Set returned error for valid dns-search value: %+v", err)
+		}
+		// The value is stored as a list of domains, not as one string.
+		if got, err := Get("dns-search"); err != nil || got != "[corp.example.com eng.example.com]" {
+			t.Fatalf("Get returned %q, %v for dns-search, want [corp.example.com eng.example.com]", got, err)
 		}
 	})
 }

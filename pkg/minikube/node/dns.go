@@ -22,8 +22,11 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/kballard/go-shellquote"
 	"k8s.io/klog/v2"
 	"k8s.io/minikube/pkg/minikube/command"
+	"k8s.io/minikube/pkg/minikube/config"
+	"k8s.io/minikube/pkg/minikube/driver"
 	"k8s.io/minikube/pkg/minikube/out"
 )
 
@@ -32,10 +35,11 @@ import (
 const primaryInterface = "eth0"
 
 // configureDNS configures static DNS servers on the VM, overriding DHCP-provided
-// DNS settings. This fixes DNS resolution on managed Macs where network extensions
-// block DNS traffic from the VM bridge to the host resolver.
+// DNS settings, and DNS search domains. Static DNS servers fix DNS resolution on
+// managed Macs where network extensions block DNS traffic from the VM bridge to
+// the host resolver.
 //
-// We configure systemd-resolved with two settings:
+// We configure systemd-resolved with up to three settings:
 //
 //  1. DNS servers (resolvectl dns eth0 8.8.8.8 1.1.1.1):
 //     Sets DNS servers that are reachable from the VM, bypassing the
@@ -46,31 +50,69 @@ const primaryInterface = "eth0"
 //     eth0's DNS servers. The "~" prefix marks it as a routing domain (not a
 //     search domain), and "." matches the root domain (everything). Without
 //     this, systemd-resolved might still try other interfaces' DNS servers.
-func configureDNS(runner command.Runner, servers []netip.Addr) {
-	if len(servers) == 0 {
+//
+//  3. Search domains (resolvectl domain eth0 corp.example.com), from --dns-search:
+//     systemd-resolved writes them to /etc/resolv.conf and to the resolv.conf
+//     that kubelet reads. "resolvectl domain" replaces all the domains of the
+//     interface, so the routing domain and the search domains are set together.
+func configureDNS(runner command.Runner, servers []netip.Addr, searchDomains []string) {
+	script := resolvedScript(servers, searchDomains)
+	if script == "" {
 		return
 	}
-
-	values := make([]string, len(servers))
-	for i, addr := range servers {
-		values[i] = addr.String()
-	}
-	dnsServers := strings.Join(values, " ")
-
-	script := fmt.Sprintf(`
-resolvectl dns %s %s
-resolvectl domain %s "~."
-resolvectl flush-caches
-`, primaryInterface, dnsServers, primaryInterface)
 
 	cmd := exec.Command("sudo", "bash", "-o", "errexit", "-c", script)
 	if _, err := runner.RunCmd(cmd); err != nil {
-		klog.Warningf("Failed to configure static DNS servers: %v", err)
-		out.WarningT("Failed to configure static DNS servers")
+		klog.Warningf("Failed to configure systemd-resolved: %v", err)
+		if len(servers) > 0 {
+			out.WarningT("Failed to configure static DNS servers")
+		}
+		if len(searchDomains) > 0 {
+			out.WarningT("Failed to configure DNS search domains")
+		}
 		return
 	}
 
-	klog.Infof("Configured static DNS servers: %s", dnsServers)
+	klog.Infof("Configured systemd-resolved: static DNS servers %q, DNS search domains %q", joinAddrs(servers), searchDomains)
+}
+
+// resolvedScript returns the commands that configure systemd-resolved with the
+// DNS servers and search domains, or "" when there is nothing to configure.
+func resolvedScript(servers []netip.Addr, searchDomains []string) string {
+	if len(servers) == 0 && len(searchDomains) == 0 {
+		return ""
+	}
+	var script strings.Builder
+	var domains []string
+	if len(servers) > 0 {
+		fmt.Fprintf(&script, "resolvectl dns %s %s\n", primaryInterface, joinAddrs(servers))
+		domains = append(domains, `"~."`)
+	}
+	if len(searchDomains) > 0 {
+		domains = append(domains, shellquote.Join(searchDomains...))
+	}
+	fmt.Fprintf(&script, "resolvectl domain %s %s\n", primaryInterface, strings.Join(domains, " "))
+	script.WriteString("resolvectl flush-caches\n")
+	return script.String()
+}
+
+// joinAddrs returns the addresses separated by spaces.
+func joinAddrs(addrs []netip.Addr) string {
+	values := make([]string, len(addrs))
+	for i, addr := range addrs {
+		values[i] = addr.String()
+	}
+	return strings.Join(values, " ")
+}
+
+// vmDNSSearch returns the DNS search domains to configure with systemd-resolved.
+// Only the VMs that minikube manages run it; container drivers pass the domains
+// to the node container when it is created (see kic.DNSSearchEnvs).
+func vmDNSSearch(cfg *config.ClusterConfig) []string {
+	if !driver.IsVM(cfg.Driver) || driver.IsSSH(cfg.Driver) {
+		return nil
+	}
+	return config.StoredDNSSearch(cfg.DNSSearch)
 }
 
 // configureMDNS enables mDNS (.local address resolution) on the VM by configuring

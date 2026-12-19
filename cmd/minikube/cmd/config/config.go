@@ -181,6 +181,11 @@ var settings = []Setting{
 		name: config.MDNS,
 		set:  SetBool,
 	},
+	{
+		name:        config.DNSSearch,
+		set:         SetStringSlice,
+		validations: []setFn{IsValidDNSSearchSlice},
+	},
 }
 
 // ConfigCmd represents the config command

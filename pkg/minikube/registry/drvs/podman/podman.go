@@ -100,6 +100,7 @@ func configure(cc config.ClusterConfig, n config.Node) (interface{}, error) {
 		ExtraArgs:         extraArgs,
 		ListenAddress:     cc.ListenAddress,
 		Subnet:            cc.Subnet,
+		Envs:              kic.DNSSearchEnvs(cc.DNSSearch),
 	}), nil
 }
 

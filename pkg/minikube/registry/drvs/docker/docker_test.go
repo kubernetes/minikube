@@ -18,13 +18,17 @@ package docker
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/blang/semver/v4"
+	"k8s.io/minikube/pkg/drivers/kic"
 	"k8s.io/minikube/pkg/drivers/kic/oci"
+	"k8s.io/minikube/pkg/minikube/config"
 	"k8s.io/minikube/pkg/minikube/driver"
 	"k8s.io/minikube/pkg/minikube/registry"
+	_ "k8s.io/minikube/pkg/minikube/registry/drvs/podman"
 	"k8s.io/minikube/pkg/minikube/run"
 )
 
@@ -192,6 +196,47 @@ func TestStatus(t *testing.T) {
 		err := state.Error
 		if (err == nil && tt.shouldReturnError) || (err != nil && !tt.shouldReturnError) {
 			t.Errorf("status(%q) = %+v; expected shouldReturnError = %t", tt.input, state, tt.shouldReturnError)
+		}
+	}
+}
+
+// TestConfigureDNSSearch checks that the docker and podman node containers get
+// KIND_DNS_SEARCH only when the cluster has valid DNS search domains: set but
+// empty, it would remove the search domains of the node.
+func TestConfigureDNSSearch(t *testing.T) {
+	cases := []struct {
+		domains []string
+		want    map[string]string
+	}{
+		{domains: nil, want: nil},
+		{domains: []string{}, want: nil},
+		{domains: []string{"corp.example.com"}, want: map[string]string{"KIND_DNS_SEARCH": "corp.example.com"}},
+		{domains: []string{"corp.example.com", "eng.example.com"}, want: map[string]string{"KIND_DNS_SEARCH": "corp.example.com eng.example.com"}},
+		// Domains from a profile edited by hand are validated again.
+		{domains: []string{""}, want: nil},
+		{domains: []string{"corp.example.com\nnameserver 6.6.6.6"}, want: nil},
+		{domains: []string{"corp.example.com", "#bad"}, want: nil},
+	}
+	for _, drv := range []string{driver.Docker, driver.Podman} {
+		for _, tc := range cases {
+			cc := config.ClusterConfig{
+				Name:             "test",
+				KicBaseImage:     "gcr.io/k8s-minikube/kicbase:test",
+				DNSSearch:        tc.domains,
+				Nodes:            []config.Node{{Name: "test", Port: 8443, ControlPlane: true}},
+				KubernetesConfig: config.KubernetesConfig{ContainerRuntime: "containerd"},
+			}
+			d, err := registry.Driver(drv).Config(cc, cc.Nodes[0])
+			if err != nil {
+				t.Fatalf("%s configure() returned error: %v", drv, err)
+			}
+			k, ok := d.(*kic.Driver)
+			if !ok {
+				t.Fatalf("%s configure() returned %T, want *kic.Driver", drv, d)
+			}
+			if got := k.NodeConfig.Envs; !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("%s configure() with DNSSearch %q: Envs = %q, want %q", drv, tc.domains, got, tc.want)
+			}
 		}
 	}
 }
