@@ -181,14 +181,20 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.input.outputs.pr_number }}
         run: |
-          PR_JSON=$(gh pr view "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --json author,headRefOid,headRepositoryOwner,headRepository)
+          PR_JSON=$(
+            gh pr view "${PR_NUMBER}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --json author,headRefOid,headRefName,headRepositoryOwner,headRepository
+          )
           HEAD_SHA=$(jq --raw-output '.headRefOid' <<< "$PR_JSON")
+          PR_BRANCH=$(jq --raw-output '.headRefName' <<< "$PR_JSON")
           PR_REPO=$(jq --raw-output '.headRepositoryOwner.login + "/" + .headRepository.name' <<< "$PR_JSON")
           PR_AUTHOR=$(jq --raw-output '.author.login // empty' <<< "$PR_JSON")
           echo "head_sha=${HEAD_SHA}" >> "$GITHUB_OUTPUT"
           echo "pr_author=${PR_AUTHOR}" >> "$GITHUB_OUTPUT"
           echo "pr_repo=${PR_REPO}" >> "$GITHUB_OUTPUT"
-          echo "Resolved head: $HEAD_SHA ($PR_REPO), PR author: $PR_AUTHOR"
+          echo "pr_branch=${PR_BRANCH}" >> "$GITHUB_OUTPUT"
+          echo "Resolved head: $HEAD_SHA ($PR_REPO:$PR_BRANCH), PR author: $PR_AUTHOR"
 
       # The build runs PR code and publishes an image. Verify that the comment
       # approves the head we are about to build, not an earlier revision. Reject it if:
@@ -204,11 +210,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.input.outputs.pr_number }}
           HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+          PR_REPO: ${{ steps.pr.outputs.pr_repo }}
+          PR_BRANCH: ${{ steps.pr.outputs.pr_branch }}
+          PR_CREATED_AT: ${{ github.event.issue.created_at }}
           COMMENT_AT: ${{ github.event.comment.created_at }}
         run: |
           fail() {
             echo "failure_reason=$1" >> "$GITHUB_OUTPUT"
-            echo "::error::$1 ${2:-}"
+            echo "::error::$1${2+: $2}"
             exit 1
           }
 
@@ -221,7 +230,7 @@ jobs:
                 | .created_at
               '
           ); then
-            fail "Failed to check for force pushes after the approval comment."
+            fail "Failed to check for force pushes after the approval comment" "pr=${PR_NUMBER}"
           fi
 
           if [[ -n "${late_force_pushes}" ]]; then
@@ -230,19 +239,37 @@ jobs:
               "force_pushed=${late_force_pushes//$'\n'/,} comment=${COMMENT_AT}"
           fi
 
-          # PR events such as opening, pushing, or reopening create runs for the head SHA.
+          # GitHub searches for the head SHA across all PRs in the repository.
+          # A run for the same commit in another PR does not tell us when it became
+          # the head of this PR. We cannot filter by PR number because pull_requests
+          # can be empty for runs from forks.
+          #
+          # Match the source repository and branch to exclude runs from other forks
+          # or branches. If the author reused the branch, ignore runs created before
+          # this PR was opened.
+          head_info="repo=${PR_REPO}, branch=${PR_BRANCH}, head=${HEAD_SHA}"
           if ! last_pushed_at=$(
             gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${HEAD_SHA}&event=pull_request&per_page=100" \
-              --jq '[.workflow_runs[].created_at] | max // empty'
+              --jq '
+                [
+                  .workflow_runs[]
+                  | select(
+                      .head_repository.full_name == env.PR_REPO and
+                      .head_branch == env.PR_BRANCH and
+                      .created_at >= env.PR_CREATED_AT
+                    )
+                  | .created_at
+                ] | max // empty
+              '
           ); then
-            fail "Failed to check workflow runs for the PR head."
+            fail "Failed to check workflow runs for the PR head" "${head_info}"
           fi
 
           # Without a recorded run, we cannot establish that the head predates approval.
           if [[ -z "${last_pushed_at}" ]]; then
             fail \
               "Could not determine when the PR head was pushed. Comment ok-to-build-image again once a PR workflow run is recorded" \
-              "head=${HEAD_SHA} (no pull_request workflow runs found)"
+              "No matching pull_requests workflow runs found: ${head_info}, created=${PR_CREATED_AT}"
           fi
 
           # Reject approval that predates the run. This also covers comments made in
@@ -250,7 +277,7 @@ jobs:
           if [[ "${last_pushed_at}" > "${COMMENT_AT}" ]]; then
             fail \
               "PR head was pushed after the approval comment; comment ok-to-build-image again" \
-              "head=${HEAD_SHA} pushed=${last_pushed_at} comment=${COMMENT_AT}"
+              "${head_info}, pushed=${last_pushed_at}, comment=${COMMENT_AT}"
           fi
 
       - name: Set pending status
