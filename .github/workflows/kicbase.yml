@@ -213,14 +213,17 @@ jobs:
           }
 
           # A force-push invalidates an earlier approval, even if it restores an old head.
-          late_force_pushes=$(
+          if ! late_force_pushes=$(
             gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/events?per_page=100" \
               --jq '
                 .[]
                 | select(.event == "head_ref_force_pushed" and .created_at > env.COMMENT_AT)
                 | .created_at
               '
-          )
+          ); then
+            fail "Failed to check for force pushes after the approval comment."
+          fi
+
           if [ -n "${late_force_pushes}" ]; then
             fail \
               "PR was force pushed after the approval comment; comment ok-to-build-image again" \
@@ -228,10 +231,12 @@ jobs:
           fi
 
           # PR events such as opening, pushing, or reopening create runs for the head SHA.
-          last_pushed_at=$(
+          if ! last_pushed_at=$(
             gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${HEAD_SHA}&event=pull_request&per_page=100" \
               --jq '[.workflow_runs[].created_at] | max // empty'
-          )
+          ); then
+            fail "Failed to check workflow runs for the PR head."
+          fi
 
           # Without a recorded run, we cannot establish that the head predates approval.
           if [ -z "${last_pushed_at}" ]; then
