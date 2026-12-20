@@ -41,7 +41,10 @@ env:
   KICBASE_IMAGE: ${{ inputs.image || vars.KICBASE_IMAGE || 'build' }}
   # Commit status reported on the PR head, like a prow job context.
   STATUS_CONTEXT: Kicbase / build
-  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+  # Commit status target and ownership key, stable across reruns.
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  # PR comments link to the attempt that posted them.
+  ATTEMPT_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
 
 permissions:
   contents: read
@@ -93,7 +96,6 @@ jobs:
       build_matrix: ${{ steps.build_matrix.outputs.build_matrix }}
       kic_version: ${{ steps.tag.outputs.kic_version }}
       head_sha: ${{ steps.pr.outputs.head_sha }}
-      run_url: ${{ steps.status.outputs.run_url }}
     steps:
       - name: Verify comment author is in OWNERS
         id: owners
@@ -309,7 +311,6 @@ jobs:
             -f context="${STATUS_CONTEXT}" \
             -f target_url="${RUN_URL}" \
             -f description="Building kicbase image..."
-          echo "run_url=${RUN_URL}" >> "$GITHUB_OUTPUT"
 
       # Only runs admitted by the start job's condition get a comment. A failed
       # notification must not prevent an otherwise successful start from building.
@@ -331,7 +332,7 @@ jobs:
             result="did not start"
           fi
 
-          body="${emoji} Hey @${GITHUB_ACTOR}, kicbase [run ${GITHUB_RUN_NUMBER}#${GITHUB_RUN_ATTEMPT}](${RUN_URL}) ${result}${HEAD_SHA:+ for ${HEAD_SHA}}"
+          body="${emoji} Hey @${GITHUB_ACTOR}, kicbase [run ${GITHUB_RUN_NUMBER}#${GITHUB_RUN_ATTEMPT}](${ATTEMPT_URL}) ${result}${HEAD_SHA:+ for ${HEAD_SHA}}"
           if [ "${STATUS_OUTCOME}" != success ]; then
             details="${ERROR:-Check the logs in the linked run for more details.}"
             body="${body}
@@ -491,9 +492,6 @@ jobs:
     needs: [start, build, push]
     outputs:
       update_head_sha: ${{ steps.push.outputs.head_sha }}
-    # Use the URL that posted pending, even when only this job is rerun.
-    env:
-      RUN_URL: ${{ needs.start.outputs.run_url }}
     # contents: write is for a fork run, where the push uses the fork's
     # GITHUB_TOKEN (FORK_GITHUB_TOKEN) to update its own PR branch. Upstream
     # pushes with MINIKUBE_BOT_PAT instead.
@@ -591,7 +589,6 @@ jobs:
     needs: [start, build, push, update]
     if: always() && needs.start.result == 'success'
     env:
-      RUN_URL: ${{ needs.start.outputs.run_url }}
       IMAGE_REF: ${{ needs.start.outputs.image_ref }}
       KIC_VERSION: ${{ needs.start.outputs.kic_version }}
       IMAGE_RESULT: ${{ needs.build.result == 'success' && needs.push.result || needs.build.result }}
@@ -768,7 +765,7 @@ jobs:
           fi
 
           gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body-file - <<EOF
-          ${emoji} Hey @${GITHUB_ACTOR}, kicbase [run ${GITHUB_RUN_NUMBER}#${GITHUB_RUN_ATTEMPT}](${RUN_URL}) ${result} for ${START_HEAD_SHA}
+          ${emoji} Hey @${GITHUB_ACTOR}, kicbase [run ${GITHUB_RUN_NUMBER}#${GITHUB_RUN_ATTEMPT}](${ATTEMPT_URL}) ${result} for ${START_HEAD_SHA}
 
           ${details}
           EOF
