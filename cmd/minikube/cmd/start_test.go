@@ -123,6 +123,29 @@ func TestGetKubernetesVersion(t *testing.T) {
 	}
 }
 
+func TestValidateKubernetesVersionAllowsForcedPrunedVersion(t *testing.T) {
+	const requestedVersion = "v1.33.13"
+	if slices.Contains(constants.ValidKubernetesVersions, requestedVersion) {
+		t.Fatalf("test version %s unexpectedly appears in ValidKubernetesVersions", requestedVersion)
+	}
+	if _, ok := constants.KubeadmImages[requestedVersion]; !ok {
+		t.Fatalf("test version %s has no kubeadm image metadata", requestedVersion)
+	}
+
+	previousVersion := viper.Get(kubernetesVersion)
+	previousForce := viper.Get(force)
+	t.Cleanup(func() {
+		viper.Set(kubernetesVersion, previousVersion)
+		viper.Set(force, previousForce)
+	})
+	viper.Set(kubernetesVersion, requestedVersion)
+	viper.Set(force, true)
+
+	// This version is older than the supported range and absent from the pruned
+	// version list, but --force must still allow an exact version request.
+	validateKubernetesVersion(nil)
+}
+
 var checkRepoMock = func(_ semver.Version, _ string) error { return nil }
 
 func TestMirrorCountry(t *testing.T) {
