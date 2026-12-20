@@ -34,3 +34,9 @@ cache/preloaded-tarball/preloaded-images-k8s-v18-v1.26.1-docker-overlay2-amd64.t
 ```
 
 If any of these files exist, minikube will use copy them into the VM directly rather than pulling them from the internet.
+
+## Cached files are trusted
+
+minikube trusts the files in `~/.minikube/cache`, including files copied there by hand. Checksums are checked only when minikube downloads a file, so they do not detect a cached file that was replaced or corrupted later.
+
+If you think a cached file is wrong or corrupted, copy it again from a trusted source, such as the cache of another host.
