@@ -144,7 +144,7 @@ spec:
         - name: cni-plugin
           mountPath: /opt/cni/bin
       - name: install-cni
-        image: ghcr.io/flannel-io/flannel:v0.28.11
+        image: ghcr.io/flannel-io/flannel:v0.29.0
         command:
         - /opt/bin/install-conf
         args:
@@ -157,7 +157,7 @@ spec:
           mountPath: /etc/kube-flannel/
       containers:
       - name: kube-flannel
-        image: ghcr.io/flannel-io/flannel:v0.28.11
+        image: ghcr.io/flannel-io/flannel:v0.29.0
         command:
         - /opt/bin/flanneld
         args:
