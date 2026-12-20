@@ -70,9 +70,11 @@ MINIKUBE_BUCKET ?= minikube/releases
 MINIKUBE_UPLOAD_LOCATION := gs://${MINIKUBE_BUCKET}
 MINIKUBE_RELEASES_URL=https://github.com/kubernetes/minikube/releases/download
 
-# latest from https://github.com/golangci/golangci-lint/releases
-# update this only by running `make update-golint-version`
-GOLINT_VERSION ?= v2.16.0
+# Keep the Docker image on the same version as the local linter.
+GOLINT_PIN = v$(shell awk '/^  golangci-lint:/{found=1; next} found && /version:/ {print $$2; exit}' hack/tools.yaml)
+GOLINT_VERSION ?= $(GOLINT_PIN)
+# Local installs require the pinned checksums. To try another release, use
+# make lint GOLINT_BIN=/path/to/golangci-lint. Docker accepts GOLINT_VERSION.
 # see https://golangci-lint.run/docs/configuration/file/ for config details
 GOLINT_CONFIG ?= .golangci.yaml
 # Set this to --verbose to see details about the linters and formatters used
@@ -487,53 +489,37 @@ golint: ## Run golint
 gocyclo: ## Run gocyclo (calculates cyclomatic complexities)
 	@gocyclo -over 15 `find $(SOURCE_DIRS) -type f -name "*.go"`
 
-out/linters/golangci-lint-$(GOLINT_VERSION):
-	mkdir -p out/linters
-	version="$(GOLINT_VERSION)"; \
-	version=$${version#v}; \
-	os=$$(go env GOOS); \
-	arch=$$(go env GOARCH); \
-	name="golangci-lint-$${version}-$${os}-$${arch}"; \
-	checksums="out/linters/golangci-lint-$${version}-checksums.txt"; \
-	if [ "$${os}" = "windows" ]; then \
-		ext="zip"; \
-		suffix=".exe"; \
-	else \
-		ext="tar.gz"; \
-		suffix=""; \
-	fi; \
-	archive="out/linters/$${name}.$${ext}"; \
-	curl -sfL -o "$${checksums}" "https://github.com/golangci/golangci-lint/releases/download/$(GOLINT_VERSION)/golangci-lint-$${version}-checksums.txt"; \
-	curl -sfL -o "$${archive}" "https://github.com/golangci/golangci-lint/releases/download/$(GOLINT_VERSION)/$${name}.$${ext}"; \
-	want=$$(awk -v file="$${name}.$${ext}" '$$2 == file { print $$1; exit }' "$${checksums}"); \
-	got=$$(openssl sha256 "$${archive}" | awk '{print $$2}'); \
-	test -n "$${want}" && test "$${want}" = "$${got}"; \
-	tmpdir=$$(mktemp -d); \
-	if [ "$${os}" = "windows" ]; then \
-		windows_tar="/c/Windows/System32/tar.exe"; \
-		windows_archive=$$(cygpath -w "$${archive}"); \
-		windows_tmpdir=$$(cygpath -w "$${tmpdir}"); \
-		"$${windows_tar}" -xf "$${windows_archive}" -C "$${windows_tmpdir}"; \
-	else \
-		tar -xzf "$${archive}" -C "$${tmpdir}"; \
-		chmod +x "$${tmpdir}/$${name}/golangci-lint"; \
-	fi; \
-	mv "$${tmpdir}/$${name}/golangci-lint$${suffix}" "$@"; \
-	rm -rf "$${tmpdir}" "$${archive}" "$${checksums}"
+.PHONY: tools tools-update
+tools: ## Install pinned development tools
+	go run -C hack ./tools install
+
+tools-update: ## Update the pinned development tools
+	go run -C hack ./tools update
+
+.PHONY: install-golangci-lint
+ifndef GOLINT_BIN
+GOLINT_BIN = ./out/tools/bin/golangci-lint$(IS_EXE)
+install-golangci-lint:
+ifneq ($(GOLINT_VERSION),$(GOLINT_PIN))
+	$(error Local lint uses a pinned release; set GOLINT_BIN to test another version)
+endif
+	go run -C hack ./tools install golangci-lint
+endif
+
 # this one is meant for local use
 .PHONY: lint
 ifeq ($(MINIKUBE_BUILD_IN_DOCKER),y)
 lint:
 	docker run --rm -v `pwd`:/app:Z -w /app golangci/golangci-lint:$(GOLINT_VERSION) \
-	./out/linters/golangci-lint-$(GOLINT_VERSION) run ${GOLINT_OPTIONS} ./...
+	golangci-lint run ${GOLINT_OPTIONS} ./...
 else
-lint: out/linters/golangci-lint-$(GOLINT_VERSION) ## Run lint
-	./out/linters/golangci-lint-$(GOLINT_VERSION) run ${GOLINT_OPTIONS} ./...
+lint: install-golangci-lint ## Run lint
+	"$(GOLINT_BIN)" run ${GOLINT_OPTIONS} ./...
 endif
 
 .PHONY: lint-max
-lint-max: out/linters/golangci-lint-$(GOLINT_VERSION) ## Run lint
-	./out/linters/golangci-lint-$(GOLINT_VERSION) run ${GOLINT_OPTIONS} --config .golangci.max.yaml ./...
+lint-max: install-golangci-lint ## Run lint
+	"$(GOLINT_BIN)" run ${GOLINT_OPTIONS} --config .golangci.max.yaml ./...
 
 .PHONY: reportcard
 reportcard: ## Run goreportcard for minikube
@@ -924,10 +910,6 @@ update-golang-version:
 .PHONY: update-kubernetes-version
 update-kubernetes-version:
 	 @(cd hack && go run update/kubernetes_version/kubernetes_version.go)
-
-.PHONY: update-golint-version
-update-golint-version:
-	 cd hack && go run update/golint_version/golint_version.go
 
 .PHONY: update-preload-version
 update-preload-version:
