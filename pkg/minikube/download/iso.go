@@ -80,18 +80,19 @@ func localISOPath(u *url.URL) string {
 	return filepath.Join(detect.ISOCacheDir(), path.Base(u.Path))
 }
 
-// ISO downloads and returns the path to the downloaded ISO
+// ISO downloads the ISO from the first URL that works and returns a local
+// file:// URL for it. A file:// URL is returned unchanged.
 func ISO(urls []string, skipChecksum bool) (string, error) {
 	errs := map[string]string{}
 
 	for _, u := range urls {
-		err := downloadISO(u, skipChecksum)
+		localURL, err := downloadISO(u, skipChecksum)
 		if err != nil {
 			klog.Errorf("Unable to download %s: %v", u, err)
 			errs[u] = err.Error()
 			continue
 		}
-		return u, nil
+		return localURL, nil
 	}
 
 	var msg strings.Builder
@@ -103,34 +104,34 @@ func ISO(urls []string, skipChecksum bool) (string, error) {
 	return "", errors.New(msg.String())
 }
 
-// downloadISO downloads an ISO URL
-func downloadISO(isoURL string, skipChecksum bool) error {
+// downloadISO downloads an ISO URL and returns a local file:// URL for it.
+func downloadISO(isoURL string, skipChecksum bool) (string, error) {
 	u, err := url.Parse(isoURL)
 	if err != nil {
-		return fmt.Errorf("url.parse %q: %w", isoURL, err)
+		return "", fmt.Errorf("url.parse %q: %w", isoURL, err)
 	}
 
 	// It's already downloaded
 	if u.Scheme == fileScheme {
-		return nil
+		return isoURL, nil
 	}
 
 	// Lock before we check for existence to avoid thundering herd issues
 	dst := localISOPath(u)
 	if err := os.MkdirAll(filepath.Dir(dst), 0777); err != nil {
-		return fmt.Errorf("making cache image directory: %s: %w", dst, err)
+		return "", fmt.Errorf("making cache image directory: %s: %w", dst, err)
 	}
 	spec := lock.PathMutexSpec(dst)
 	spec.Timeout = 10 * time.Minute
 	klog.Infof("acquiring lock: %+v", spec)
 	releaser, err := lock.Acquire(spec)
 	if err != nil {
-		return fmt.Errorf("unable to acquire lock for %+v: %w", spec, err)
+		return "", fmt.Errorf("unable to acquire lock for %+v: %w", spec, err)
 	}
 	defer releaser.Release()
 
 	if _, err := os.Stat(dst); err == nil {
-		return nil
+		return fileURI(dst), nil
 	}
 
 	out.Step(style.ISODownload, "Downloading VM boot image ...")
@@ -140,5 +141,8 @@ func downloadISO(isoURL string, skipChecksum bool) error {
 		urlWithChecksum = isoURL
 	}
 
-	return download(urlWithChecksum, dst)
+	if err := download(urlWithChecksum, dst); err != nil {
+		return "", err
+	}
+	return fileURI(dst), nil
 }
