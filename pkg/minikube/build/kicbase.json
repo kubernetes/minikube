@@ -1,0 +1,9 @@
+{
+  "version": "v0.0.51-1797667933-24311",
+  "sources": [
+    {"type": "oci", "repository": "docker.io/kicbase/build"}
+  ],
+  "digests": {
+    "index": "sha256:3451c5f8f43626464f665bacf8db79f783598cfa7082090d860d6a871e248e0f"
+  }
+}
