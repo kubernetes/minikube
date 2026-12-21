@@ -33,7 +33,7 @@ Enable GitHub Actions in your fork if needed. Open a pull request from a branch 
 
 1. Push the workflow changes you want to test to your fork's default branch (`master` if that is your default). GitHub runs the comment-triggered workflow from the default branch, not from the PR branch.
 2. Wait until GitHub Actions shows a pull request workflow run for the current PR head.
-3. As the fork owner, comment `ok-to-build-image` on a line by itself on the PR. The build uses the registry variables configured in your fork; there are no per-run inputs.
+3. As the fork owner, comment `/build-kicbase` on a line by itself on the PR. The build uses the registry variables configured in your fork; there are no per-run inputs.
 
 ### Run the workflow manually
 
@@ -53,4 +53,4 @@ Each non-empty run input takes precedence over its repository variable. If neith
 
 After either run, check that the image was published to your registry and that the PR was updated to reference it. If other users or jobs need to pull the image, make sure they have pull access.
 
-Upstream does not use the manual inputs or repository variables. Maintainers trigger PR builds by posting `ok-to-build-image` on a line by itself. Those builds use the built-in destination, `quay.io/minikube/build/kicbase`, and upstream's registry secrets.
+Upstream does not use the manual inputs or repository variables. Maintainers trigger PR builds by posting `/build-kicbase` on a line by itself. Those builds use the built-in destination, `quay.io/minikube/build/kicbase`, and upstream's registry secrets.
