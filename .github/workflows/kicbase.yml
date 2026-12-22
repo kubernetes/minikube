@@ -22,6 +22,7 @@ on:
         required: false
 
 env:
+  COMMAND: ${{ format('/build-{0}', github.workflow) }}
   GOPROXY: https://proxy.golang.org
   GO_VERSION: '1.27.4'
   # Build matrix entries for the architectures we publish.
@@ -54,14 +55,15 @@ jobs:
   start:
     # Manual dispatch starts this job without a comment. For a new comment, require all three:
     # - The comment is on a pull request, not an issue.
-    # - ok-to-build-image appears on a line by itself.
+    # - /build-<workflow name> appears on a line by itself.
     # - The commenter is minikube-bot or has OWNER, MEMBER, or COLLABORATOR association.
     # Once the job starts, non-bot members and collaborators must also be listed
     # as reviewers or approvers in OWNERS.
     #
     # GitHub preserves submitted line endings (see RamenDR/ramen#2965), so check
     # for both LF and CRLF. Padding with LF lets the command match on the first
-    # line and on a final line without a newline.
+    # line and on a final line without a newline. Job-level conditions cannot
+    # read env.COMMAND, so derive the command from github.workflow here too.
     if: |
       github.event_name == 'workflow_dispatch' ||
       (
@@ -69,11 +71,11 @@ jobs:
         (
           contains(
             format('{0}{1}{0}', fromJSON('"\n"'), github.event.comment.body),
-            format('{0}ok-to-build-image{0}', fromJSON('"\n"'))
+            format('{0}/build-{1}{0}', fromJSON('"\n"'), github.workflow)
           ) ||
           contains(
             format('{0}{1}{0}', fromJSON('"\n"'), github.event.comment.body),
-            format('{0}ok-to-build-image{1}', fromJSON('"\n"'), fromJSON('"\r\n"'))
+            format('{0}/build-{1}{2}', fromJSON('"\n"'), github.workflow, fromJSON('"\r\n"'))
           )
         ) &&
         (
@@ -254,7 +256,7 @@ jobs:
 
           if [[ -n "${late_force_pushes}" ]]; then
             fail \
-              "PR was force pushed after the approval comment; comment ok-to-build-image again" \
+              "PR was force pushed after the approval comment; comment ${COMMAND} again" \
               "force_pushed=${late_force_pushes//$'\n'/,} comment=${COMMENT_AT}"
           fi
 
@@ -287,7 +289,7 @@ jobs:
           # Without a recorded run, we cannot establish that the head predates approval.
           if [[ -z "${last_pushed_at}" ]]; then
             fail \
-              "Could not determine when the PR head was pushed. Comment ok-to-build-image again once a PR workflow run is recorded" \
+              "Could not determine when the PR head was pushed. Comment ${COMMAND} again once a PR workflow run is recorded" \
               "No matching pull_requests workflow runs found: ${head_info}, created=${PR_CREATED_AT}"
           fi
 
@@ -295,7 +297,7 @@ jobs:
           # the few seconds between a push and GitHub creating the run.
           if [[ "${last_pushed_at}" > "${COMMENT_AT}" ]]; then
             fail \
-              "PR head was pushed after the approval comment; comment ok-to-build-image again" \
+              "PR head was pushed after the approval comment; comment ${COMMAND} again" \
               "${head_info}, pushed=${last_pushed_at}, comment=${COMMENT_AT}"
           fi
 
