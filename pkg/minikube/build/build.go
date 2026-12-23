@@ -41,28 +41,28 @@ const (
 // Artifact describes a build or release artifact.
 type Artifact struct {
 	// Version is the semantic version of the build or release, optionally prefixed with v.
-	Version string `json:"version,omitempty"`
+	Version string `json:"version,omitempty" yaml:"version,omitempty"`
 
 	// Sources lists the download locations in the order they should be tried.
-	Sources []Source `json:"sources"`
+	Sources []Source `json:"sources" yaml:"sources"`
 
 	// Digests contains the expected digests shared by the sources. A nil
 	// value means the record does not pin the artifact.
-	Digests *Digests `json:"digests,omitempty"`
+	Digests *Digests `json:"digests,omitempty" yaml:"digests,omitempty"`
 }
 
 // Source describes where to download an artifact.
 type Source struct {
 	// Type identifies the transport used to fetch the artifact.
-	Type SourceType `json:"type"`
+	Type SourceType `json:"type" yaml:"type"`
 
 	// Repository is the OCI repository in registry/namespace/image form,
 	// without a tag or digest. Only OCI sources use it.
-	Repository string `json:"repository,omitempty"`
+	Repository string `json:"repository,omitempty" yaml:"repository,omitempty"`
 
 	// URL is the literal download location for HTTP, HTTPS, and file sources.
 	// Its scheme must match Type.
-	URL string `json:"url,omitempty"`
+	URL string `json:"url,omitempty" yaml:"url,omitempty"`
 }
 
 // Validate checks that the source has a valid locator for its type.
@@ -113,11 +113,11 @@ func (s Source) Validate() error {
 type Digests struct {
 	// Index is the digest of the multi-platform OCI index shared by the
 	// registry sources.
-	Index string `json:"index,omitempty"`
+	Index string `json:"index,omitempty" yaml:"index,omitempty"`
 
 	// Images maps each architecture to the digest of the artifact blob referenced
 	// by its OCI platform manifest. An HTTP(S) mirror must serve the same bytes.
-	Images map[string]string `json:"images,omitempty"`
+	Images map[string]string `json:"images,omitempty" yaml:"images,omitempty"`
 }
 
 func parseArtifact(filename string, data []byte) (Artifact, error) {

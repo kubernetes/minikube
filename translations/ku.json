@@ -411,7 +411,7 @@
 	"Load an image into minikube": "Image-ek bar bike nav minikube",
 	"Local proxy ignored: not passing {{.name}}={{.value}} to docker env.": "Local proxy hate paşguh kirin: {{.name}}={{.value}} derbasî docker env nabe.",
 	"Location to fetch kubectl, kubelet, \u0026 kubeadm binaries from.": "Cihê ku binaries-ên kubectl, kubelet, \u0026 kubeadm jê werin anîn.",
-	"Locations to fetch the minikube ISO from.": "Cihên ku minikube ISO jê were anîn.",
+	"Locations to fetch the minikube ISO from. See \"minikube version\" for the default ISO sources.": "",
 	"Log into or run a command on a machine with SSH; similar to 'docker-machine ssh'.": "Têkeve an fermanek bixebitîne li ser makîneyek bi SSH; mîna 'docker-machine ssh'.",
 	"Log into the minikube environment (for debugging)": "Têkeve hawîrdora minikube (ji bo debugging)",
 	"Logs file created ({{.logPath}}), remember to include it when reporting issues!": "Pelê logs hate afirandin ({{.logPath}}), ji bîr neke ku dema rapor kirina pirsgirêkan wê têxe nav!",
