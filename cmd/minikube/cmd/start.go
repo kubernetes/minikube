@@ -57,6 +57,7 @@ import (
 	"k8s.io/minikube/pkg/minikube/bootstrapper/bsutil"
 	"k8s.io/minikube/pkg/minikube/bootstrapper/bsutil/kverify"
 	"k8s.io/minikube/pkg/minikube/bootstrapper/images"
+	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/command"
 	"k8s.io/minikube/pkg/minikube/config"
 	"k8s.io/minikube/pkg/minikube/constants"
@@ -368,7 +369,11 @@ func provisionWithDriver(cmd *cobra.Command, ds registry.DriverState, existing *
 	}
 
 	if driver.IsVM(driverName) && !driver.IsSSH(driverName) {
-		urlString, err := download.ISO(viper.GetStringSlice(isoURL), cmd.Flags().Changed(isoURL))
+		iso, err := getISOArtifact()
+		if err != nil {
+			return node.Starter{}, err
+		}
+		urlString, err := download.ISO(iso)
 		if err != nil {
 			return node.Starter{}, fmt.Errorf("Failed to cache ISO: %w", err)
 		}
@@ -468,6 +473,39 @@ func imageMatchesBinaryVersion(imageVersion, binaryVersion string) bool {
 	binaryVersion, ok := mappedVersions[binaryVersion]
 
 	return ok && binaryVersion == imageVersion
+}
+
+// getISOArtifact returns the ISO sources from --iso-url, or the built-in
+// sources if --iso-url is not set.
+func getISOArtifact() (download.Artifact, error) {
+	urls := viper.GetStringSlice(isoURL)
+	if len(urls) == 0 {
+		return download.ISOArtifact(), nil
+	}
+
+	artifact := download.Artifact{}
+	for _, rawURL := range urls {
+		u, err := url.Parse(rawURL)
+		if err != nil {
+			return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: %w", rawURL, err)
+		}
+		if u.Scheme == "file" {
+			isoPath, err := localpath.FromURL(u)
+			if err != nil {
+				return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: %w", rawURL, err)
+			}
+			f, err := os.Open(isoPath)
+			if err != nil {
+				return download.Artifact{}, fmt.Errorf("failed to open file for reading: %w", err)
+			}
+			f.Close()
+		}
+		artifact.Sources = append(artifact.Sources, build.Source{
+			Type: build.SourceType(u.Scheme),
+			URL:  rawURL,
+		})
+	}
+	return artifact, nil
 }
 
 func startWithDriver(cmd *cobra.Command, starter node.Starter, existing *config.ClusterConfig, options *run.CommandOptions) (*kubeconfig.Settings, error) {
