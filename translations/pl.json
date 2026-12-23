@@ -411,7 +411,7 @@
 	"Load an image into minikube": "Załaduj obraz do minikube",
 	"Local proxy ignored: not passing {{.name}}={{.value}} to docker env.": "",
 	"Location to fetch kubectl, kubelet, \u0026 kubeadm binaries from.": "",
-	"Locations to fetch the minikube ISO from.": "Ścieżki, z których pobrany będzie obra ISO minikube",
+	"Locations to fetch the minikube ISO from. See \"minikube version\" for the default ISO sources.": "",
 	"Log into or run a command on a machine with SSH; similar to 'docker-machine ssh'.": "Zaloguj się i wykonaj polecenie w maszynie za pomocą ssh. Podobne do 'docker-machine ssh'",
 	"Log into the minikube environment (for debugging)": "Zaloguj się do środowiska minikube (do debugowania)",
 	"Logs file created ({{.logPath}}), remember to include it when reporting issues!": "",

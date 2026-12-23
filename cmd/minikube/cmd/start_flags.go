@@ -170,7 +170,7 @@ func initMinikubeFlags() {
 	startCmd.Flags().String(humanReadableDiskSize, defaultDiskSize, "Disk size allocated to the minikube VM (format: <number>[<unit>], where unit = b, k, m or g).")
 	startCmd.Flags().Bool(flags.DownloadOnly, false, "If true, only download and cache files for later use - don't install or start anything.")
 	startCmd.Flags().Bool(cacheImages, true, "If true, cache docker images for the current bootstrapper and load them into the machine. Always false with --driver=none.")
-	startCmd.Flags().StringSlice(isoURL, nil, "Locations to fetch the minikube ISO from.")
+	startCmd.Flags().StringSlice(isoURL, nil, "Locations to fetch the minikube ISO from. See \"minikube version\" for the default ISO sources.")
 
 	// Use empty default to suppress the (default ...) value in help text. This
 	// avoids the need to generate the docs when updating the kicbase image.

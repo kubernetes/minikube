@@ -411,7 +411,7 @@
 	"Load an image into minikube": "Muat sebuah image ke dalam minikube",
 	"Local proxy ignored: not passing {{.name}}={{.value}} to docker env.": "Proxy lokal diabaikan: tidak meneruskan {{.name}}={{.value}} ke env docker.",
 	"Location to fetch kubectl, kubelet, \u0026 kubeadm binaries from.": "Lokasi untuk mengambil file biner kubectl, kubelet, dan kubeadm.",
-	"Locations to fetch the minikube ISO from.": "Lokasi untuk mengambil file ISO minikube.",
+	"Locations to fetch the minikube ISO from. See \"minikube version\" for the default ISO sources.": "",
 	"Log into or run a command on a machine with SSH; similar to 'docker-machine ssh'.": "Masuk atau jalankan perintah pada mesin menggunakan SSH; mirip dengan 'docker-machine ssh'",
 	"Log into the minikube environment (for debugging)": "Masuk ke lingkungan minikube (untuk debugging)",
 	"Logs file created ({{.logPath}}), remember to include it when reporting issues!": "File log dibuat ({{.logPath}}), ingat untuk menyertakannya saat melaporkan masalah!",

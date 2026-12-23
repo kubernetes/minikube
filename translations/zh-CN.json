@@ -411,7 +411,7 @@
 	"Load an image into minikube": "将镜像加载到 minikube 中",
 	"Local proxy ignored: not passing {{.name}}={{.value}} to docker env.": "本地代理被忽略:没有传递 {{.name}}={{.value}} 给 docker 环境。",
 	"Location to fetch kubectl, kubelet, \u0026 kubeadm binaries from.": "kubectl、kubelet、kubeadm 二进制文件源。",
-	"Locations to fetch the minikube ISO from.": "minikube ISO镜像源。",
+	"Locations to fetch the minikube ISO from. See \"minikube version\" for the default ISO sources.": "",
 	"Log into or run a command on a machine with SSH; similar to 'docker-machine ssh'.": "使用SSH登录或在机器上运行命令；类似于 'docker-machine ssh'。",
 	"Log into the minikube environment (for debugging)": "登录到 minikube 环境（用于调试）",
 	"Logs file created ({{.logPath}}), remember to include it when reporting issues!": "日志文件已创建（{{.logPath}}），在报告问题时请记得将其包含在内！",

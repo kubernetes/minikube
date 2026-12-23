@@ -411,7 +411,7 @@
 	"Load an image into minikube": "Φόρτωση ενός image στο minikube",
 	"Local proxy ignored: not passing {{.name}}={{.value}} to docker env.": "Τοπικός διακομιστής μεσολάβησης αγνοήθηκε: δεν μεταβιβάζεται το {{.name}}={{.value}} στο περιβάλλον docker.",
 	"Location to fetch kubectl, kubelet, \u0026 kubeadm binaries from.": "Τοποθεσία ανάκτησης των binaries των kubectl, kubelet, \u0026 kubeadm.",
-	"Locations to fetch the minikube ISO from.": "Τοποθεσίες ανάκτησης του minikube ISO.",
+	"Locations to fetch the minikube ISO from. See \"minikube version\" for the default ISO sources.": "",
 	"Log into or run a command on a machine with SSH; similar to 'docker-machine ssh'.": "Σύνδεση ή εκτέλεση εντολής σε ένα μηχάνημα με SSH. παρόμοιο με το 'docker-machine ssh'.",
 	"Log into the minikube environment (for debugging)": "Σύνδεση στο περιβάλλον minikube (για εντοπισμό σφαλμάτων)",
 	"Logs file created ({{.logPath}}), remember to include it when reporting issues!": "Δημιουργήθηκε αρχείο καταγραφής ({{.logPath}}), θυμηθείτε να το συμπεριλάβετε κατά την αναφορά προβλημάτων!",
