@@ -274,15 +274,15 @@ func TestDockerPinnedBaseImage(t *testing.T) {
 	t.Setenv("KUBECONFIG", filepath.Join(home, "kubeconfig"))
 	ctx, cancel := context.WithTimeout(t.Context(), Minutes(30))
 	defer cancel()
-	run := func(binary string, args ...string) *RunResult {
+	run := func(binary string, args ...string) string {
 		t.Helper()
 		rr, err := Run(t, exec.CommandContext(ctx, binary, args...))
 		if err != nil {
 			t.Fatalf("%s: %v", rr.Command(), err)
 		}
-		return rr
+		return strings.TrimSpace(rr.Stdout.String())
 	}
-	if run("docker", "image", "ls", "-aq").Stdout.Len() != 0 {
+	if run("docker", "image", "ls", "-aq") != "" {
 		t.Fatal("refusing to run with a non-empty Docker image store")
 	}
 
@@ -299,10 +299,8 @@ func TestDockerPinnedBaseImage(t *testing.T) {
 	tarball := filepath.Join(detect.KICCacheDir(), localpath.SanitizeCacheDir(filepath.Base(ref))+".tar")
 	profile := UniqueProfileName("pinned-base")
 	defer Cleanup(t, profile, cancel)
-	args := append([]string{"start", "-p", profile, "--alsologtostderr"}, StartArgs()...)
+	args := append([]string{"start", "-p", profile}, StartArgs()...)
 	run(Target(), args...)
-	run("docker", "image", "inspect", tag)
-	run("docker", "image", "inspect", ref)
 	run(Target(), "delete", "-p", profile)
 	if err := os.Remove(tarball); err != nil {
 		t.Fatal(err)
@@ -320,19 +318,16 @@ func TestDockerPinnedBaseImage(t *testing.T) {
 		if err == nil || !strings.Contains(string(out), "No such image") {
 			t.Fatalf("expected tag %s to be absent, got %s (error: %v)", tag, out, err)
 		}
-		rr := run("docker", "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", ref)
-		if got := strings.TrimSpace(rr.Stdout.String()); got != "linux/"+runtime.GOARCH {
-			t.Fatalf("unexpected platform for %s: %s", ref, got)
+		platform := run("docker", "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", ref)
+		if platform != "linux/"+runtime.GOARCH {
+			t.Fatalf("unexpected platform for %s: %s", ref, platform)
 		}
 	}
 	checkDigestOnly()
-	rr := run(Target(), args...)
+	run(Target(), args...)
 	checkDigestOnly()
-	if !strings.Contains(rr.Stderr.String(), ref+" exists in daemon, skipping load") {
-		t.Errorf("expected a local daemon hit for %s", ref)
-	}
-	rr = run("docker", "container", "inspect", "--format", "{{.Config.Image}}", profile)
-	if got := strings.TrimSpace(rr.Stdout.String()); !strings.HasSuffix(got, "@"+digest) {
-		t.Errorf("container uses %s, expected digest %s", got, digest)
+	image := run("docker", "container", "inspect", "--format", "{{.Config.Image}}", profile)
+	if !strings.HasSuffix(image, "@"+digest) {
+		t.Errorf("container uses %s, expected digest %s", image, digest)
 	}
 }

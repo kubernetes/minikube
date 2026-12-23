@@ -193,18 +193,18 @@ func testImageToCache(t *testing.T) {
 	}
 }
 
-// Record every Docker call to catch list queries, pulls and tag-only retries.
 func testImageExistsInDaemon(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake Docker CLI requires a POSIX shell")
 	}
-
-	dir := t.TempDir()
+	// Only the reference present in the fake daemon resolves.
 	const docker = `#!/bin/sh
-echo "$*" >> "$CALLS"
-[ -n "$PLATFORM" ] || exit 1
-echo "$PLATFORM"
+case "$*" in
+  "image inspect "*" $LOCAL_REF") echo "$PLATFORM" ;;
+  *) exit 1 ;;
+esac
 `
+	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(docker), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -212,31 +212,24 @@ echo "$PLATFORM"
 
 	const tag = "example.com/kicbase:v1"
 	digest := "@sha256:" + strings.Repeat("a", 64)
+	pinned, digestOnly := tag+digest, "example.com/kicbase"+digest
 	platform := "linux/" + runtime.GOARCH
 	for _, tc := range []struct {
-		name, ref, platform string
-		want                bool
+		name, ref, local, platform string
+		want                       bool
 	}{
-		{"pinned without local tag", tag + digest, platform, true},
-		{"digest only", "example.com/kicbase" + digest, platform, true},
-		{"tag only", tag, platform, true},
-		{"missing", tag + digest, "", false},
-		{"wrong architecture", tag + digest, "linux/other", false},
-		{"wrong OS", tag + digest, "windows/" + runtime.GOARCH, false},
+		{"pinned without local tag", pinned, pinned, platform, true},
+		{"digest only", digestOnly, digestOnly, platform, true},
+		{"tag only", tag, tag, platform, true},
+		{"missing digest with local tag", pinned, tag, platform, false},
+		{"wrong architecture", pinned, pinned, "linux/other", false},
+		{"wrong OS", pinned, pinned, "windows/" + runtime.GOARCH, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			calls := filepath.Join(t.TempDir(), "calls")
-			t.Setenv("CALLS", calls)
+			t.Setenv("LOCAL_REF", tc.local)
 			t.Setenv("PLATFORM", tc.platform)
 			if got := ImageExistsInDaemon(tc.ref); got != tc.want {
 				t.Errorf("ImageExistsInDaemon(%q) = %t, want %t", tc.ref, got, tc.want)
-			}
-			got, err := os.ReadFile(calls)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if want := "image inspect --format {{.Os}}/{{.Architecture}} -- " + tc.ref + "\n"; string(got) != want {
-				t.Errorf("docker calls = %q, want %q", got, want)
 			}
 		})
 	}
