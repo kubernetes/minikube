@@ -29,6 +29,7 @@ import (
 	"errors"
 
 	"k8s.io/klog/v2"
+	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/detect"
 	"k8s.io/minikube/pkg/minikube/out"
 	"k8s.io/minikube/pkg/minikube/style"
@@ -78,6 +79,22 @@ func localISOPath(u *url.URL) string {
 	}
 
 	return filepath.Join(detect.ISOCacheDir(), path.Base(u.Path))
+}
+
+// Digests holds the digests of an artifact for the current architecture.
+type Digests struct {
+	// Index is the digest of the multi-platform OCI index.
+	Index string `json:"index,omitempty" yaml:"index,omitempty"`
+
+	// Image is the digest of the image for the current architecture.
+	Image string `json:"image,omitempty" yaml:"image,omitempty"`
+}
+
+// Artifact describes an artifact to download for the current architecture.
+type Artifact struct {
+	Version string         `json:"version,omitempty" yaml:"version,omitempty"`
+	Sources []build.Source `json:"sources" yaml:"sources"`
+	Digests *Digests       `json:"digests,omitempty" yaml:"digests,omitempty"`
 }
 
 // ISO downloads the ISO from the first URL that works and returns a local
