@@ -76,17 +76,17 @@ func ImageExistsInCache(img string) bool {
 
 var checkImageExistsInCache = ImageExistsInCache
 
-// ImageExistsInDaemon reports whether the local Docker daemon has img for this architecture.
+// ImageExistsInDaemon reports whether the local Docker daemon has img for the requested Linux platform.
 func ImageExistsInDaemon(img string) bool {
 	klog.Infof("Checking for %s in local docker daemon", img)
-	cmd := exec.Command("docker", "image", "inspect", "--format", "{{.Architecture}}", "--", img)
+	cmd := exec.Command("docker", "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", "--", img)
 	output, err := cmd.Output()
 	if err != nil {
 		klog.V(1).Infof("Could not inspect image %s in local docker daemon: %v", img, err)
 		return false
 	}
-	if strings.TrimSpace(string(output)) != runtime.GOARCH {
-		klog.Warningf("image %s is of wrong architecture", img)
+	if platform := strings.TrimSpace(string(output)); platform != defaultPlatform.String() {
+		klog.Warningf("image %s has platform %s, expected %s", img, platform, defaultPlatform)
 		return false
 	}
 	klog.Infof("Found %s in local docker daemon, skipping pull", img)

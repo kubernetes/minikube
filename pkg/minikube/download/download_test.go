@@ -20,6 +20,9 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -33,6 +36,7 @@ func TestDownload(t *testing.T) {
 	t.Run("BinaryDownloadPreventsMultipleDownload", testBinaryDownloadPreventsMultipleDownload)
 	t.Run("PreloadDownloadPreventsMultipleDownload", testPreloadDownloadPreventsMultipleDownload)
 	t.Run("ImageToCache", testImageToCache)
+	t.Run("ImageExistsInDaemon", testImageExistsInDaemon)
 	t.Run("PreloadNotExists", testPreloadNotExists)
 	t.Run("PreloadExistsCaching", testPreloadExistsCaching)
 	t.Run("PreloadWithCachedSizeZero", testPreloadWithCachedSizeZero)
@@ -186,6 +190,55 @@ func testImageToCache(t *testing.T) {
 
 	if downloadNum != 1 {
 		t.Errorf("Expected only 1 download attempt but got %v!", downloadNum)
+	}
+}
+
+// Record every Docker call to catch list queries, pulls and tag-only retries.
+func testImageExistsInDaemon(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake Docker CLI requires a POSIX shell")
+	}
+
+	dir := t.TempDir()
+	const docker = `#!/bin/sh
+echo "$*" >> "$CALLS"
+[ -n "$PLATFORM" ] || exit 1
+echo "$PLATFORM"
+`
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(docker), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+
+	const tag = "example.com/kicbase:v1"
+	digest := "@sha256:" + strings.Repeat("a", 64)
+	platform := "linux/" + runtime.GOARCH
+	for _, tc := range []struct {
+		name, ref, platform string
+		want                bool
+	}{
+		{"pinned without local tag", tag + digest, platform, true},
+		{"digest only", "example.com/kicbase" + digest, platform, true},
+		{"tag only", tag, platform, true},
+		{"missing", tag + digest, "", false},
+		{"wrong architecture", tag + digest, "linux/other", false},
+		{"wrong OS", tag + digest, "windows/" + runtime.GOARCH, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := filepath.Join(t.TempDir(), "calls")
+			t.Setenv("CALLS", calls)
+			t.Setenv("PLATFORM", tc.platform)
+			if got := ImageExistsInDaemon(tc.ref); got != tc.want {
+				t.Errorf("ImageExistsInDaemon(%q) = %t, want %t", tc.ref, got, tc.want)
+			}
+			got, err := os.ReadFile(calls)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "image inspect --format {{.Os}}/{{.Architecture}} -- " + tc.ref + "\n"; string(got) != want {
+				t.Errorf("docker calls = %q, want %q", got, want)
+			}
+		})
 	}
 }
 
