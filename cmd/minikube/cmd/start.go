@@ -27,6 +27,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -498,6 +499,9 @@ func getISOArtifact() (download.Artifact, error) {
 			isoPath, err := localpath.FromURL(u)
 			if err != nil {
 				return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: %w", rawURL, err)
+			}
+			if !filepath.IsAbs(isoPath) {
+				return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: expected an absolute path", rawURL)
 			}
 			f, err := os.Open(isoPath)
 			if err != nil {

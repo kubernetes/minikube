@@ -20,6 +20,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/spf13/viper"
@@ -80,6 +82,21 @@ func TestGetISOArtifactMissingFile(t *testing.T) {
 	setISOURLs(t, "file://"+filepath.ToSlash(filepath.Join(t.TempDir(), "missing.iso")))
 	if _, err := getISOArtifact(); err == nil {
 		t.Fatal("getISOArtifact() did not fail")
+	}
+}
+
+func TestGetISOArtifactRelativeFile(t *testing.T) {
+	urls := []string{"file:minikube.iso"}
+	if runtime.GOOS == "windows" {
+		urls = append(urls, "file:///C:minikube.iso")
+	}
+	for _, rawURL := range urls {
+		t.Run(rawURL, func(t *testing.T) {
+			setISOURLs(t, rawURL)
+			if _, err := getISOArtifact(); err == nil || !strings.Contains(err.Error(), "expected an absolute path") {
+				t.Fatalf("getISOArtifact() error = %v, want an absolute path error", err)
+			}
+		})
 	}
 }
 
