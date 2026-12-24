@@ -52,7 +52,8 @@ type Digests struct {
 	Images map[string]string `json:"images,omitempty" yaml:"images,omitempty"`
 }
 
-func parseArtifact(data []byte) (Artifact, error) {
+// ParseArtifact decodes and validates a JSON artifact record.
+func ParseArtifact(data []byte) (Artifact, error) {
 	var artifact Artifact
 	if err := json.Unmarshal(data, &artifact); err != nil {
 		return Artifact{}, fmt.Errorf("decode artifact: %w", err)

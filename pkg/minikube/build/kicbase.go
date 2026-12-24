@@ -26,7 +26,7 @@ import (
 var kicbaseJSON []byte
 
 var loadKicbase = sync.OnceValues(func() (Artifact, error) {
-	artifact, err := parseArtifact(kicbaseJSON)
+	artifact, err := ParseArtifact(kicbaseJSON)
 	if err != nil {
 		return Artifact{}, fmt.Errorf("kicbase.json: %w", err)
 	}

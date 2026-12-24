@@ -14,16 +14,19 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package build
+package build_test
 
 import (
+	"encoding/json"
 	"net/url"
-	"strings"
 	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"k8s.io/minikube/pkg/minikube/build"
 )
 
 func TestKicbase(t *testing.T) {
-	artifact, err := Kicbase()
+	artifact, err := build.Kicbase()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,76 +46,91 @@ func TestKicbase(t *testing.T) {
 	if artifact.Digests.Index == "" {
 		t.Error("missing kicbase OCI index digest")
 	}
+	if len(artifact.Digests.Images) != 0 {
+		t.Errorf("kicbase image digests = %v, want none", artifact.Digests.Images)
+	}
 }
 
-func TestValidateSource(t *testing.T) {
-	valid := []string{
-		"oci://docker.io/minikube/kicbase",
-		"oci://quay.io/minikube/build/kicbase",
-		"oci://localhost:5000/minikube/kicbase",
-		"OCI://quay.io/minikube/kicbase",
+func TestParseArtifact(t *testing.T) {
+	const source = "oci://quay.io/minikube/build/kicbase"
+	valid := build.Artifact{
+		Version: "v1.40.0",
+		Sources: []string{
+			source,
+			"oci://docker.io/minikube/kicbase",
+			"oci://localhost:5000/minikube/kicbase",
+			"OCI://quay.io/minikube/kicbase",
+		},
+		Digests: build.Digests{
+			Index: "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+		},
 	}
-	t.Run("valid", func(t *testing.T) {
-		for _, source := range valid {
-			if err := validateSource(source); err != nil {
-				t.Errorf("valid source %q rejected: %v", source, err)
-			}
-		}
-	})
 
-	invalid := []string{
-		"oci://minikube/kicbase",                // Missing registry.
-		"oci://quay.io/kicbase",                 // Missing namespace.
-		"oci://quay.io/minikube//kicbase",       // Empty path component.
-		"oci://quay.io/minikube/kicbase:latest", // Includes a tag.
-		"oci://quay.io/minikube/kicbase?x=1",    // Includes a query.
-		"quay.io/minikube/kicbase",              // Missing scheme.
-		"oci://quay.io/minikube/%zz",            // Invalid percent escape.
-		"http://example.com/kicbase.tar",        // Unsupported scheme.
-		"https://example.com/kicbase.tar",       // Unsupported scheme.
-		"ftp://example.com/kicbase.tar",         // Unsupported scheme.
-		"file:///tmp/kicbase.tar",               // Unsupported scheme.
+	withImages := valid
+	withImages.Digests.Images = map[string]string{
+		"amd64": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
 	}
-	t.Run("invalid", func(t *testing.T) {
-		for _, source := range invalid {
-			if err := validateSource(source); err == nil {
-				t.Errorf("invalid source %q accepted", source)
-			}
-		}
-	})
-}
 
-func TestParseArtifactRejectsInvalidVersion(t *testing.T) {
-	for _, version := range []string{"", "latest", "v1.40"} {
-		t.Run(version, func(t *testing.T) {
-			data := []byte(`{"version":"` + version + `"}`)
-			if _, err := parseArtifact(data); err == nil {
-				t.Fatalf("parseArtifact() accepted invalid version %q", version)
+	for _, tc := range []struct {
+		name string
+		want build.Artifact
+	}{
+		{"valid index only", valid},
+		{"valid with images", withImages},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := build.ParseArtifact(marshalArtifact(t, tc.want))
+			if err != nil {
+				t.Fatalf("ParseArtifact() failed: %v", err)
+			}
+			if diff := cmp.Diff(tc.want, got); diff != "" {
+				t.Errorf("ParseArtifact() mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
-}
 
-func TestParseArtifactRejectsInvalidSources(t *testing.T) {
+	for _, version := range []string{"", "latest", "v1.40"} {
+		t.Run("invalid version/"+version, func(t *testing.T) {
+			invalid := valid
+			invalid.Version = version
+			if _, err := build.ParseArtifact(marshalArtifact(t, invalid)); err == nil {
+				t.Errorf("ParseArtifact() accepted invalid version %q", version)
+			}
+		})
+	}
+
 	for _, tc := range []struct {
 		name   string
 		source string
 	}{
-		{"empty", `""`},
-		{"no scheme", `"quay.io/minikube/kicbase"`},
-		{"OCI with tag", `"oci://quay.io/minikube/kicbase:latest"`},
-		{"unknown scheme", `"ftp://example.com/kicbase.tar"`},
-		{"HTTP source", `"http://example.com/kicbase.tar"`},
-		{"HTTPS source", `"https://example.com/kicbase.tar"`},
-		{"local file", `"file:///tmp/kicbase.tar"`},
+		{"empty", ""},
+		{"missing scheme", "quay.io/minikube/kicbase"},
+		{"missing registry", "oci://minikube/kicbase"},
+		{"missing namespace", "oci://quay.io/kicbase"},
+		{"empty path component", "oci://quay.io/minikube//kicbase"},
+		{"tag", "oci://quay.io/minikube/kicbase:latest"},
+		{"query", "oci://quay.io/minikube/kicbase?x=1"},
+		{"invalid escape", "oci://quay.io/minikube/%zz"},
+		{"HTTP", "http://example.com/kicbase.tar"},
+		{"HTTPS", "https://example.com/kicbase.tar"},
+		{"FTP", "ftp://example.com/kicbase.tar"},
+		{"local file", "file:///tmp/kicbase.tar"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			const primary = `"oci://quay.io/minikube/kicbase"`
-			data := []byte(`{"version":"v1.40.0","sources":[` + primary + `,` + tc.source + `]}`)
-			_, err := parseArtifact(data)
-			if err == nil || !strings.Contains(err.Error(), "sources[1]:") {
-				t.Fatalf("parseArtifact() error = %v, want an error for the second source %s", err, tc.source)
+		t.Run("invalid source/"+tc.name, func(t *testing.T) {
+			invalid := valid
+			invalid.Sources = []string{source, tc.source}
+			if _, err := build.ParseArtifact(marshalArtifact(t, invalid)); err == nil {
+				t.Errorf("ParseArtifact() accepted invalid second source %q", tc.source)
 			}
 		})
 	}
+}
+
+func marshalArtifact(t *testing.T, artifact build.Artifact) []byte {
+	t.Helper()
+	data, err := json.Marshal(artifact)
+	if err != nil {
+		t.Fatalf("marshal artifact: %v", err)
+	}
+	return data
 }
