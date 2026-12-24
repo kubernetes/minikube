@@ -86,7 +86,7 @@ func TestParseArtifactRejectsInvalidVersion(t *testing.T) {
 	for _, version := range []string{"", "latest", "v1.40"} {
 		t.Run(version, func(t *testing.T) {
 			data := []byte(`{"version":"` + version + `"}`)
-			if _, err := parseArtifact("kicbase.json", data); err == nil {
+			if _, err := parseArtifact(data); err == nil {
 				t.Fatalf("parseArtifact() accepted invalid version %q", version)
 			}
 		})
@@ -109,7 +109,7 @@ func TestParseArtifactRejectsInvalidSources(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			const primary = `"oci://quay.io/minikube/kicbase"`
 			data := []byte(`{"version":"v1.40.0","sources":[` + primary + `,` + tc.source + `]}`)
-			_, err := parseArtifact("kicbase.json", data)
+			_, err := parseArtifact(data)
 			if err == nil || !strings.Contains(err.Error(), "sources[1]:") {
 				t.Fatalf("parseArtifact() error = %v, want an error for the second source %s", err, tc.source)
 			}

@@ -18,6 +18,7 @@ package build
 
 import (
 	_ "embed"
+	"fmt"
 	"sync"
 )
 
@@ -25,7 +26,11 @@ import (
 var kicbaseJSON []byte
 
 var loadKicbase = sync.OnceValues(func() (Artifact, error) {
-	return parseArtifact("kicbase.json", kicbaseJSON)
+	artifact, err := parseArtifact(kicbaseJSON)
+	if err != nil {
+		return Artifact{}, fmt.Errorf("kicbase.json: %w", err)
+	}
+	return artifact, nil
 })
 
 // Kicbase returns the embedded kicbase artifact record. Callers must not modify it.
