@@ -6,9 +6,6 @@ kicbase:
 iso:
   version: v1.39.0
   sources:
-  - type: https
-    url: https://storage.googleapis.com/minikube/iso/minikube-v1.39.0-amd64.iso
-  - type: https
-    url: https://github.com/kubernetes/minikube/releases/download/v1.39.0/minikube-v1.39.0-amd64.iso
-  - type: https
-    url: https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-v1.39.0-amd64.iso
+  - https://storage.googleapis.com/minikube/iso/minikube-v1.39.0-amd64.iso
+  - https://github.com/kubernetes/minikube/releases/download/v1.39.0/minikube-v1.39.0-amd64.iso
+  - https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-v1.39.0-amd64.iso

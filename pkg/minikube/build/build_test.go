@@ -30,8 +30,8 @@ func TestKicbase(t *testing.T) {
 		t.Error("missing kicbase sources")
 	}
 	for i, source := range artifact.Sources {
-		if source.Type != SourceOCI {
-			t.Errorf("sources[%d].Type = %q, want %q", i, source.Type, SourceOCI)
+		if !strings.HasPrefix(source, SchemeOCI+"://") {
+			t.Errorf("sources[%d] = %q, want an %s source", i, source, SchemeOCI)
 		}
 	}
 	if artifact.Digests == nil {
@@ -42,41 +42,42 @@ func TestKicbase(t *testing.T) {
 	}
 }
 
-func TestSourceValidate(t *testing.T) {
-	valid := []Source{
-		{Type: SourceOCI, Repository: "docker.io/minikube/kicbase"},
-		{Type: SourceOCI, Repository: "quay.io/minikube/build/kicbase"},
-		{Type: SourceOCI, Repository: "localhost:5000/minikube/kicbase"},
-		{Type: SourceHTTP, URL: "http://example.com/kicbase.tar"},
-		{Type: SourceHTTPS, URL: "https://example.com/kicbase.tar?download=1"},
-		{Type: SourceFile, URL: "file:///tmp/kicbase.tar"},
-		{Type: SourceFile, URL: "file:///C:/tmp/kicbase.tar"},
-		{Type: SourceFile, URL: "file://C:/tmp/kicbase.tar"},
-		{Type: SourceFile, URL: "file://server/share/kicbase.tar"},
+func TestValidateSource(t *testing.T) {
+	valid := []string{
+		"oci://docker.io/minikube/kicbase",
+		"oci://quay.io/minikube/build/kicbase",
+		"oci://localhost:5000/minikube/kicbase",
+		"http://example.com/kicbase.tar",
+		"https://example.com/kicbase.tar?download=1",
+		"file:///tmp/kicbase.tar",
+		"file:///C:/tmp/kicbase.tar",
+		"file://C:/tmp/kicbase.tar",
+		"file://server/share/kicbase.tar",
 	}
 	t.Run("valid", func(t *testing.T) {
 		for _, source := range valid {
-			if err := source.Validate(); err != nil {
-				t.Errorf("valid source %+v rejected: %v", source, err)
+			if err := validateSource(source); err != nil {
+				t.Errorf("valid source %q rejected: %v", source, err)
 			}
 		}
 	})
 
-	invalid := []Source{
-		{Type: SourceOCI, Repository: "minikube/kicbase"},                // Missing registry.
-		{Type: SourceOCI, Repository: "quay.io/kicbase"},                 // Missing namespace.
-		{Type: SourceOCI, Repository: "quay.io/minikube//kicbase"},       // Empty path component.
-		{Type: SourceOCI, Repository: "quay.io/minikube/kicbase:latest"}, // Includes a tag.
-		{Type: SourceHTTPS, URL: "https://example.com/%zz"},              // Invalid percent escape.
-		{Type: SourceHTTPS, URL: "http://example.com/kicbase.tar"},       // Scheme does not match the type.
-		{Type: SourceHTTPS, URL: "ftp://example.com/kicbase.tar"},        // Unsupported scheme.
-		{Type: SourceHTTPS, URL: "https:///kicbase.tar"},                 // Missing host.
-		{Type: SourceFile, URL: "file:kicbase.tar"},                      // Relative file path.
+	invalid := []string{
+		"oci://minikube/kicbase",                // Missing registry.
+		"oci://quay.io/kicbase",                 // Missing namespace.
+		"oci://quay.io/minikube//kicbase",       // Empty path component.
+		"oci://quay.io/minikube/kicbase:latest", // Includes a tag.
+		"oci://quay.io/minikube/kicbase?x=1",    // Includes a query.
+		"quay.io/minikube/kicbase",              // Missing scheme.
+		"https://example.com/%zz",               // Invalid percent escape.
+		"ftp://example.com/kicbase.tar",         // Unsupported scheme.
+		"https:///kicbase.tar",                  // Missing host.
+		"file:kicbase.tar",                      // Relative file path.
 	}
 	t.Run("invalid", func(t *testing.T) {
 		for _, source := range invalid {
-			if err := source.Validate(); err == nil {
-				t.Errorf("invalid source %+v accepted", source)
+			if err := validateSource(source); err == nil {
+				t.Errorf("invalid source %q accepted", source)
 			}
 		}
 	})
@@ -98,14 +99,13 @@ func TestParseArtifactRejectsInvalidSources(t *testing.T) {
 		name   string
 		source string
 	}{
-		{"both locators", `{"type":"oci","repository":"quay.io/minikube/kicbase","url":"https://example.com/kicbase.tar"}`},
-		{"neither locator", `{"type":"oci"}`},
-		{"OCI with URL", `{"type":"oci","url":"https://example.com/kicbase.tar"}`},
-		{"HTTPS with repository", `{"type":"https","repository":"quay.io/minikube/kicbase"}`},
-		{"unknown type", `{"type":"ftp","url":"ftp://example.com/kicbase.tar"}`},
+		{"empty", `""`},
+		{"no scheme", `"quay.io/minikube/kicbase"`},
+		{"OCI with tag", `"oci://quay.io/minikube/kicbase:latest"`},
+		{"unknown scheme", `"ftp://example.com/kicbase.tar"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			const primary = `{"type":"oci","repository":"quay.io/minikube/kicbase"}`
+			const primary = `"oci://quay.io/minikube/kicbase"`
 			data := []byte(`{"version":"v1.40.0","sources":[` + primary + `,` + tc.source + `]}`)
 			_, err := parseArtifact("kicbase.json", data)
 			if err == nil || !strings.Contains(err.Error(), "sources[1]:") {

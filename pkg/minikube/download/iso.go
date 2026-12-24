@@ -29,7 +29,6 @@ import (
 	"errors"
 
 	"k8s.io/klog/v2"
-	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/detect"
 	"k8s.io/minikube/pkg/minikube/out"
 	"k8s.io/minikube/pkg/minikube/style"
@@ -80,9 +79,9 @@ type Digests struct {
 
 // Artifact describes an artifact to download for the current architecture.
 type Artifact struct {
-	Version string         `json:"version,omitempty" yaml:"version,omitempty"`
-	Sources []build.Source `json:"sources" yaml:"sources"`
-	Digests *Digests       `json:"digests,omitempty" yaml:"digests,omitempty"`
+	Version string   `json:"version,omitempty" yaml:"version,omitempty"`
+	Sources []string `json:"sources" yaml:"sources"`
+	Digests *Digests `json:"digests,omitempty" yaml:"digests,omitempty"`
 
 	// externalChecksum is true if the download is verified with the .sha256
 	// file next to it when there are no digests. Only built-in legacy
@@ -109,10 +108,7 @@ func ISOArtifact() Artifact {
 	// There are no built-in digests yet, so use the .sha256 files.
 	iso := Artifact{Version: version.GetISOVersion(), externalChecksum: true}
 	for _, t := range isoTemplates {
-		iso.Sources = append(iso.Sources, build.Source{
-			Type: build.SourceHTTPS,
-			URL:  replacer.Replace(t),
-		})
+		iso.Sources = append(iso.Sources, replacer.Replace(t))
 	}
 	return iso
 }
@@ -123,15 +119,10 @@ func ISO(iso Artifact) (string, error) {
 	errs := map[string]string{}
 
 	for _, s := range iso.Sources {
-		if s.Type == build.SourceOCI {
-			// OCI download is added in a later change.
-			errs[s.Repository] = "oci sources are not supported yet"
-			continue
-		}
 		localURL, err := downloadISO(s, iso.Digests, iso.externalChecksum)
 		if err != nil {
-			klog.Errorf("Unable to download %s: %v", s.URL, err)
-			errs[s.URL] = err.Error()
+			klog.Errorf("Unable to download %s: %v", s, err)
+			errs[s] = err.Error()
 			continue
 		}
 		return localURL, nil
@@ -146,18 +137,18 @@ func ISO(iso Artifact) (string, error) {
 	return "", errors.New(msg.String())
 }
 
-// downloadISO downloads an ISO source and returns a local file:// URL for it.
+// downloadISO downloads an ISO URL and returns a local file:// URL for it.
 // The download is verified with the digest if there is one, or with the
 // .sha256 file if externalChecksum is true.
-func downloadISO(s build.Source, digests *Digests, externalChecksum bool) (string, error) {
-	u, err := url.Parse(s.URL)
+func downloadISO(isoURL string, digests *Digests, externalChecksum bool) (string, error) {
+	u, err := url.Parse(isoURL)
 	if err != nil {
-		return "", fmt.Errorf("url.parse %q: %w", s.URL, err)
+		return "", fmt.Errorf("url.parse %q: %w", isoURL, err)
 	}
 
 	// It's already downloaded
 	if u.Scheme == fileScheme {
-		return s.URL, nil
+		return isoURL, nil
 	}
 
 	// Lock before we check for existence to avoid thundering herd issues
@@ -180,12 +171,12 @@ func downloadISO(s build.Source, digests *Digests, externalChecksum bool) (strin
 
 	out.Step(style.ISODownload, "Downloading VM boot image ...")
 
-	src := s.URL
+	src := isoURL
 	switch {
 	case digests != nil && digests.Image != "":
 		src += "?checksum=" + digests.Image
 	case externalChecksum:
-		src += "?checksum=file:" + s.URL + ".sha256"
+		src += "?checksum=file:" + isoURL + ".sha256"
 	}
 
 	if err := download(src, dst); err != nil {

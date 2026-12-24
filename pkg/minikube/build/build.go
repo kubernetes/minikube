@@ -28,15 +28,16 @@ import (
 	"github.com/distribution/reference"
 )
 
-// SourceType identifies how to fetch an artifact.
-type SourceType string
-
+// Scheme names how a source is fetched. It is the scheme of the source URL.
 const (
-	SourceOCI   SourceType = "oci"
-	SourceHTTPS SourceType = "https"
-	SourceHTTP  SourceType = "http"
-	SourceFile  SourceType = "file"
+	SchemeOCI   = "oci"
+	SchemeHTTPS = "https"
+	SchemeHTTP  = "http"
+	SchemeFile  = "file"
 )
+
+// Schemes lists the supported source URL schemes.
+var Schemes = []string{SchemeOCI, SchemeHTTPS, SchemeHTTP, SchemeFile}
 
 // Artifact describes a build or release artifact.
 type Artifact struct {
@@ -44,67 +45,51 @@ type Artifact struct {
 	Version string `json:"version,omitempty" yaml:"version,omitempty"`
 
 	// Sources lists the download locations in the order they should be tried.
-	Sources []Source `json:"sources" yaml:"sources"`
+	// Each source is a URL. An OCI source names a repository in
+	// registry/namespace/image form, without a tag or digest, like
+	// oci://quay.io/minikube/iso. Other sources name the file to download.
+	Sources []string `json:"sources" yaml:"sources"`
 
 	// Digests contains the expected digests shared by the sources. A nil
 	// value means the record does not pin the artifact.
 	Digests *Digests `json:"digests,omitempty" yaml:"digests,omitempty"`
 }
 
-// Source describes where to download an artifact.
-type Source struct {
-	// Type identifies the transport used to fetch the artifact.
-	Type SourceType `json:"type" yaml:"type"`
-
-	// Repository is the OCI repository in registry/namespace/image form,
-	// without a tag or digest. Only OCI sources use it.
-	Repository string `json:"repository,omitempty" yaml:"repository,omitempty"`
-
-	// URL is the literal download location for HTTP, HTTPS, and file sources.
-	// Its scheme must match Type.
-	URL string `json:"url,omitempty" yaml:"url,omitempty"`
-}
-
-// Validate checks that the source has a valid locator for its type.
-func (s Source) Validate() error {
-	switch s.Type {
-	case SourceOCI:
-		if s.Repository == "" || s.URL != "" {
-			return errors.New("OCI source requires a repository and no URL")
+// validateSource checks that source is a valid URL for its scheme.
+func validateSource(source string) error {
+	u, err := url.Parse(source)
+	if err != nil {
+		return fmt.Errorf("invalid source URL: %w", err)
+	}
+	switch u.Scheme {
+	case SchemeOCI:
+		if u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+			return fmt.Errorf("OCI source %q must be a plain repository", source)
 		}
-		repo, err := reference.WithName(s.Repository)
+		name := u.Host + u.Path
+		repo, err := reference.WithName(name)
 		if err != nil {
-			return fmt.Errorf("invalid OCI repository %q: %w", s.Repository, err)
+			return fmt.Errorf("invalid OCI repository %q: %w", name, err)
 		}
 		registry := reference.Domain(repo)
 		// A bare first component other than localhost is interpreted as a
 		// Docker Hub namespace, not an explicit registry.
 		if registry != "localhost" && !strings.ContainsAny(registry, ".:") {
-			return fmt.Errorf("OCI repository %q must include an explicit registry", s.Repository)
+			return fmt.Errorf("OCI repository %q must include an explicit registry", name)
 		}
 		if !strings.Contains(reference.Path(repo), "/") {
-			return fmt.Errorf("OCI repository %q must include a namespace and image name", s.Repository)
+			return fmt.Errorf("OCI repository %q must include a namespace and image name", name)
 		}
-	case SourceHTTP, SourceHTTPS, SourceFile:
-		if s.URL == "" || s.Repository != "" {
-			return fmt.Errorf("%s source requires a URL and no repository", s.Type)
+	case SchemeHTTPS, SchemeHTTP:
+		if u.Hostname() == "" {
+			return fmt.Errorf("%s source URL requires a host", u.Scheme)
 		}
-		u, err := url.Parse(s.URL)
-		if err != nil {
-			return fmt.Errorf("invalid source URL: %w", err)
-		}
-		if u.Scheme != string(s.Type) {
-			return fmt.Errorf("%s source requires a %s URL, got scheme %q", s.Type, s.Type, u.Scheme)
-		}
-		if s.Type == SourceFile {
-			if !strings.HasPrefix(u.Path, "/") {
-				return errors.New("file source URL requires an absolute path")
-			}
-		} else if u.Hostname() == "" {
-			return fmt.Errorf("%s source URL requires a host", s.Type)
+	case SchemeFile:
+		if !strings.HasPrefix(u.Path, "/") {
+			return errors.New("file source URL requires an absolute path")
 		}
 	default:
-		return fmt.Errorf("unsupported source type %q", s.Type)
+		return fmt.Errorf("unsupported source scheme %q, want one of %s", u.Scheme, strings.Join(Schemes, ", "))
 	}
 	return nil
 }
@@ -136,7 +121,7 @@ func validateArtifact(artifact Artifact) error {
 		return fmt.Errorf("invalid semantic version %q: %w", artifact.Version, err)
 	}
 	for i, source := range artifact.Sources {
-		if err := source.Validate(); err != nil {
+		if err := validateSource(source); err != nil {
 			return fmt.Errorf("sources[%d]: %w", i, err)
 		}
 	}

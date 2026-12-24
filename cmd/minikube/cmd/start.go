@@ -489,7 +489,12 @@ func getISOArtifact() (download.Artifact, error) {
 		if err != nil {
 			return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: %w", rawURL, err)
 		}
-		if u.Scheme == "file" {
+		switch u.Scheme {
+		case build.SchemeHTTPS, build.SchemeHTTP:
+			if u.Hostname() == "" {
+				return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: missing host", rawURL)
+			}
+		case build.SchemeFile:
 			isoPath, err := localpath.FromURL(u)
 			if err != nil {
 				return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: %w", rawURL, err)
@@ -499,11 +504,10 @@ func getISOArtifact() (download.Artifact, error) {
 				return download.Artifact{}, fmt.Errorf("failed to open file for reading: %w", err)
 			}
 			f.Close()
+		default:
+			return download.Artifact{}, fmt.Errorf("unsupported ISO URL %q: scheme must be https, http or file", rawURL)
 		}
-		artifact.Sources = append(artifact.Sources, build.Source{
-			Type: build.SourceType(u.Scheme),
-			URL:  rawURL,
-		})
+		artifact.Sources = append(artifact.Sources, rawURL)
 	}
 	return artifact, nil
 }
