@@ -17,6 +17,7 @@ limitations under the License.
 package download
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"os"
@@ -29,6 +30,7 @@ import (
 	"errors"
 
 	"k8s.io/klog/v2"
+	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/detect"
 	"k8s.io/minikube/pkg/minikube/out"
 	"k8s.io/minikube/pkg/minikube/style"
@@ -83,6 +85,10 @@ type Artifact struct {
 	Sources []string `json:"sources" yaml:"sources"`
 	Digests *Digests `json:"digests,omitempty" yaml:"digests,omitempty"`
 
+	// UseHTTP makes OCI sources use unencrypted HTTP instead of HTTPS. It is
+	// needed only for local test registries without TLS.
+	UseHTTP bool `json:"use-http,omitempty" yaml:"use-http,omitempty"`
+
 	// externalChecksum is true if the download is verified with the .sha256
 	// file next to it when there are no digests. Only built-in legacy
 	// sources use it.
@@ -119,7 +125,7 @@ func ISO(iso Artifact) (string, error) {
 	errs := map[string]string{}
 
 	for _, s := range iso.Sources {
-		localURL, err := downloadISO(s, iso.Digests, iso.externalChecksum)
+		localURL, err := downloadISO(s, iso)
 		if err != nil {
 			klog.Errorf("Unable to download %s: %v", s, err)
 			errs[s] = err.Error()
@@ -137,22 +143,42 @@ func ISO(iso Artifact) (string, error) {
 	return "", errors.New(msg.String())
 }
 
-// downloadISO downloads an ISO URL and returns a local file:// URL for it.
-// The download is verified with the digest if there is one, or with the
-// .sha256 file if externalChecksum is true.
-func downloadISO(isoURL string, digests *Digests, externalChecksum bool) (string, error) {
-	u, err := url.Parse(isoURL)
+// downloadISO downloads the ISO from source and returns a local file:// URL
+// for it. A cached ISO is used without accessing the remote server when the
+// cache file name is known.
+func downloadISO(source string, iso Artifact) (string, error) {
+	u, err := url.Parse(source)
 	if err != nil {
-		return "", fmt.Errorf("url.parse %q: %w", isoURL, err)
+		return "", fmt.Errorf("url.parse %q: %w", source, err)
 	}
 
-	// It's already downloaded
-	if u.Scheme == fileScheme {
-		return isoURL, nil
+	switch u.Scheme {
+	case fileScheme:
+		// It's already downloaded
+		return source, nil
+	case build.SchemeOCI, build.SchemeHTTPS, build.SchemeHTTP:
+	default:
+		return "", fmt.Errorf("unsupported ISO URL scheme %q", u.Scheme)
+	}
+
+	// Find the cache file before taking the lock.
+	var dst string
+	switch {
+	case iso.Version != "":
+		// Built-in sources always have a version.
+		dst = isoCachePath(iso.Version)
+	case u.Scheme == build.SchemeOCI:
+		// The cache file name comes from the version in the index.
+		ver, err := fetchOCIVersion(context.Background(), source, iso)
+		if err != nil {
+			return "", err
+		}
+		dst = isoCachePath(ver)
+	default:
+		dst = localISOPath(u)
 	}
 
 	// Lock before we check for existence to avoid thundering herd issues
-	dst := localISOPath(u)
 	if err := os.MkdirAll(filepath.Dir(dst), 0777); err != nil {
 		return "", fmt.Errorf("making cache image directory: %s: %w", dst, err)
 	}
@@ -171,16 +197,32 @@ func downloadISO(isoURL string, digests *Digests, externalChecksum bool) (string
 
 	out.Step(style.ISODownload, "Downloading VM boot image ...")
 
-	src := isoURL
-	switch {
-	case digests != nil && digests.Image != "":
-		src += "?checksum=" + digests.Image
-	case externalChecksum:
-		src += "?checksum=file:" + isoURL + ".sha256"
+	if u.Scheme == build.SchemeOCI {
+		err = downloadOCI(context.Background(), source, iso, dst)
+	} else {
+		err = downloadHTTP(source, iso, dst)
 	}
-
-	if err := download(src, dst); err != nil {
+	if err != nil {
 		return "", err
 	}
 	return fileURI(dst), nil
+}
+
+// downloadHTTP downloads an http or https ISO URL to dst. The download is
+// verified with the image digest if there is one, or with the .sha256 file if
+// externalChecksum is true.
+func downloadHTTP(isoURL string, iso Artifact, dst string) error {
+	src := isoURL
+	switch {
+	case iso.Digests != nil && iso.Digests.Image != "":
+		src += "?checksum=" + iso.Digests.Image
+	case iso.externalChecksum:
+		src += "?checksum=file:" + isoURL + ".sha256"
+	}
+	return download(src, dst)
+}
+
+// isoCachePath returns where the ISO with version ver is stored locally.
+func isoCachePath(ver string) string {
+	return filepath.Join(detect.ISOCacheDir(), fmt.Sprintf("minikube-%s-%s.iso", ver, runtime.GOARCH))
 }

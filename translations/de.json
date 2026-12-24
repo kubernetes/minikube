@@ -360,6 +360,7 @@
 	"If true, print web links to addons' documentation if using --output=list (default).": "Falls gesetzt, gibt Links zu den Dokumentationen der Addons aus. Funktioniert nur, wenn --output=list (default).",
 	"If true, returns a detailed list of profiles.": "Falls gesetzt, gibt eine detailierte Liste der Profile aus",
 	"If true, returns list of profiles faster by skipping validating the status of the cluster.": "Falls gesetzt, gibt die Liste der Profile schneller aus, indem das Validieren des Status des Clusters ausgelassen wird.",
+	"If true, use unencrypted HTTP instead of HTTPS to pull the ISO from an OCI registry": "",
 	"If true, will perform potentially dangerous operations. Use with discretion.": "Falls gesetzt, werden potentiell gefährliche Funktionalitäten durchgeführt. Mit Vorsicht verwenden.",
 	"If you are running minikube within a VM, consider using --driver=none:": "Wenn Sie Minikube in einer VM verwenden, erwägen Sie --driver=none zu verwenden.",
 	"If you are still interested to make {{.driver_name}} driver work. The following suggestions might help you get passed this issue:": "Wenn Sie immer noch daran interessiert sind, {{.driver_name}} zum Funktionieren zu bringen, könnten Ihnen die folgenden Vorschläge dabei helfen, das Problem zu beheben:",

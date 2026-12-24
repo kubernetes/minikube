@@ -38,6 +38,7 @@ import (
 
 	"github.com/blang/semver/v4"
 	"github.com/box-cli-maker/box-cli-maker/v3"
+	"github.com/distribution/reference"
 	"github.com/docker/go-connections/nat"
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
@@ -483,13 +484,23 @@ func getISOArtifact() (download.Artifact, error) {
 		return download.ISOArtifact(), nil
 	}
 
-	artifact := download.Artifact{}
+	artifact := download.Artifact{UseHTTP: viper.GetBool(isoUseHTTP)}
 	for _, rawURL := range urls {
 		u, err := url.Parse(rawURL)
 		if err != nil {
 			return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: %w", rawURL, err)
 		}
 		switch u.Scheme {
+		case build.SchemeOCI:
+			ref, err := reference.Parse(u.Host + u.Path)
+			if err != nil {
+				return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: %w", rawURL, err)
+			}
+			_, tagged := ref.(reference.Tagged)
+			_, digested := ref.(reference.Digested)
+			if !tagged && !digested {
+				return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: missing tag or digest", rawURL)
+			}
 		case build.SchemeHTTPS, build.SchemeHTTP:
 			if u.Hostname() == "" {
 				return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: missing host", rawURL)
@@ -505,7 +516,7 @@ func getISOArtifact() (download.Artifact, error) {
 			}
 			f.Close()
 		default:
-			return download.Artifact{}, fmt.Errorf("unsupported ISO URL %q: scheme must be https, http or file", rawURL)
+			return download.Artifact{}, fmt.Errorf("unsupported ISO URL %q: scheme must be oci, https, http or file", rawURL)
 		}
 		artifact.Sources = append(artifact.Sources, rawURL)
 	}

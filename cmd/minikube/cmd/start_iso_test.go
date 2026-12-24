@@ -53,6 +53,7 @@ func TestGetISOArtifactURLs(t *testing.T) {
 	fileURL := "file://" + filepath.ToSlash(isoPath)
 
 	setISOURLs(t,
+		"oci://quay.io/minikube/iso@sha256:0000000000000000000000000000000000000000000000000000000000000000",
 		"https://example.com/minikube.iso?token=x",
 		"http://example.com/minikube.iso",
 		fileURL,
@@ -66,6 +67,7 @@ func TestGetISOArtifactURLs(t *testing.T) {
 	// checksum.
 	want := download.Artifact{
 		Sources: []string{
+			"oci://quay.io/minikube/iso@sha256:0000000000000000000000000000000000000000000000000000000000000000",
 			"https://example.com/minikube.iso?token=x",
 			"http://example.com/minikube.iso",
 			fileURL,
@@ -90,6 +92,8 @@ func TestGetISOArtifactInvalidURL(t *testing.T) {
 		"https://example.com/%zz",
 		"https:///minikube.iso",
 		"http:///minikube.iso",
+		"oci://quay.io/minikube/iso",
+		"oci://quay.io/minikube/iso@sha256:abc",
 	} {
 		t.Run(isoURL, func(t *testing.T) {
 			setISOURLs(t, isoURL)
@@ -105,7 +109,7 @@ func TestGetISOArtifactInvalidURL(t *testing.T) {
 func TestGetISOArtifactUnsupportedScheme(t *testing.T) {
 	for _, isoURL := range []string{
 		"ftp://example.com/minikube.iso",
-		"oci://quay.io/minikube/iso:v1.40.0",
+		"docker://quay.io/minikube/iso:v1.40.0",
 	} {
 		t.Run(isoURL, func(t *testing.T) {
 			setISOURLs(t, isoURL)
@@ -113,5 +117,22 @@ func TestGetISOArtifactUnsupportedScheme(t *testing.T) {
 				t.Fatalf("getISOArtifact() = %+v, want error", got)
 			}
 		})
+	}
+}
+
+// TestGetISOArtifactUseHTTP checks that --iso-use-http is passed to the
+// download package with the --iso-url sources.
+func TestGetISOArtifactUseHTTP(t *testing.T) {
+	setISOURLs(t, "oci://localhost:5000/minikube/iso:v1.40.0")
+	orig := viper.Get(isoUseHTTP)
+	viper.Set(isoUseHTTP, true)
+	t.Cleanup(func() { viper.Set(isoUseHTTP, orig) })
+
+	got, err := getISOArtifact()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.UseHTTP {
+		t.Error("getISOArtifact() UseHTTP = false, want true")
 	}
 }
