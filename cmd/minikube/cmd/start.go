@@ -484,7 +484,7 @@ func getISOArtifact() (download.Artifact, error) {
 		return download.ISOArtifact(), nil
 	}
 
-	artifact := download.Artifact{}
+	artifact := download.Artifact{UseHTTP: viper.GetBool(isoUseHTTP)}
 	for _, rawURL := range urls {
 		u, err := url.Parse(rawURL)
 		if err != nil {

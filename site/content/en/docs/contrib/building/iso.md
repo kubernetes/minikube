@@ -105,6 +105,8 @@ comes from the `org.opencontainers.image.version` annotation of the image index.
 An existing cache file is used without checking where it came from. If you test
 another ISO with the same version, delete the cached file first.
 
+For a local test registry without TLS, add `--iso-use-http`.
+
 ## Modifying buildroot components
 
 To change which Linux userland components are included by the guest VM, use this to modify the buildroot configuration:

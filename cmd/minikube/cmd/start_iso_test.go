@@ -119,3 +119,20 @@ func TestGetISOArtifactUnsupportedScheme(t *testing.T) {
 		})
 	}
 }
+
+// TestGetISOArtifactUseHTTP checks that --iso-use-http is passed to the
+// download package with the --iso-url sources.
+func TestGetISOArtifactUseHTTP(t *testing.T) {
+	setISOURLs(t, "oci://localhost:5000/minikube/iso:v1.40.0")
+	orig := viper.Get(isoUseHTTP)
+	viper.Set(isoUseHTTP, true)
+	t.Cleanup(func() { viper.Set(isoUseHTTP, orig) })
+
+	got, err := getISOArtifact()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.UseHTTP {
+		t.Error("getISOArtifact() UseHTTP = false, want true")
+	}
+}
