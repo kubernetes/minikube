@@ -40,9 +40,6 @@ func TestKicbase(t *testing.T) {
 			t.Errorf("sources[%d] = %q: scheme = %q, want oci", i, source, u.Scheme)
 		}
 	}
-	if artifact.Digests == nil {
-		t.Fatal("missing kicbase digests")
-	}
 	if artifact.Digests.Index == "" {
 		t.Error("missing kicbase OCI index digest")
 	}

@@ -37,9 +37,8 @@ type Artifact struct {
 	// form, without a tag or digest, like oci://quay.io/minikube/iso.
 	Sources []string `json:"sources" yaml:"sources"`
 
-	// Digests contains the expected digests shared by the sources. A nil
-	// value means the record does not pin the artifact.
-	Digests *Digests `json:"digests,omitempty" yaml:"digests,omitempty"`
+	// Digests contains the expected digests shared by the sources.
+	Digests Digests `json:"digests" yaml:"digests"`
 }
 
 // validateSource checks that source is a valid URL for its scheme.
