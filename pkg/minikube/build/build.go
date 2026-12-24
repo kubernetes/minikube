@@ -41,37 +41,6 @@ type Artifact struct {
 	Digests Digests `json:"digests" yaml:"digests"`
 }
 
-// validateSource checks that source is a valid URL for its scheme.
-func validateSource(source string) error {
-	u, err := url.Parse(source)
-	if err != nil {
-		return fmt.Errorf("invalid source URL: %w", err)
-	}
-	switch u.Scheme {
-	case "oci":
-		if u.RawQuery != "" || u.Fragment != "" || u.User != nil {
-			return fmt.Errorf("OCI source %q must be a plain repository", source)
-		}
-		name := u.Host + u.Path
-		repo, err := reference.WithName(name)
-		if err != nil {
-			return fmt.Errorf("invalid OCI repository %q: %w", name, err)
-		}
-		registry := reference.Domain(repo)
-		// A bare first component other than localhost is interpreted as a
-		// Docker Hub namespace, not an explicit registry.
-		if registry != "localhost" && !strings.ContainsAny(registry, ".:") {
-			return fmt.Errorf("OCI repository %q must include an explicit registry", name)
-		}
-		if !strings.Contains(reference.Path(repo), "/") {
-			return fmt.Errorf("OCI repository %q must include a namespace and image name", name)
-		}
-	default:
-		return fmt.Errorf("unsupported source scheme %q", u.Scheme)
-	}
-	return nil
-}
-
 // Digests contains pins shared by the sources in a record.
 type Digests struct {
 	// Index is the digest of the multi-platform OCI index shared by the
@@ -102,6 +71,37 @@ func validateArtifact(artifact Artifact) error {
 		if err := validateSource(source); err != nil {
 			return fmt.Errorf("sources[%d]: %w", i, err)
 		}
+	}
+	return nil
+}
+
+// validateSource checks that source is a valid URL for its scheme.
+func validateSource(source string) error {
+	u, err := url.Parse(source)
+	if err != nil {
+		return fmt.Errorf("invalid source URL: %w", err)
+	}
+	switch u.Scheme {
+	case "oci":
+		if u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+			return fmt.Errorf("OCI source %q must be a plain repository", source)
+		}
+		name := u.Host + u.Path
+		repo, err := reference.WithName(name)
+		if err != nil {
+			return fmt.Errorf("invalid OCI repository %q: %w", name, err)
+		}
+		registry := reference.Domain(repo)
+		// A bare first component other than localhost is interpreted as a
+		// Docker Hub namespace, not an explicit registry.
+		if registry != "localhost" && !strings.ContainsAny(registry, ".:") {
+			return fmt.Errorf("OCI repository %q must include an explicit registry", name)
+		}
+		if !strings.Contains(reference.Path(repo), "/") {
+			return fmt.Errorf("OCI repository %q must include a namespace and image name", name)
+		}
+	default:
+		return fmt.Errorf("unsupported source scheme %q", u.Scheme)
 	}
 	return nil
 }
