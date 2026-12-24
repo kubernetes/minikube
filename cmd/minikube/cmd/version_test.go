@@ -25,7 +25,6 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"gopkg.in/yaml.v2"
-	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/download"
 )
 
@@ -48,18 +47,18 @@ func TestFormatVersion(t *testing.T) {
 	}
 	iso := &download.Artifact{
 		Version: "v1.39.0",
-		Sources: []build.Source{
-			{Type: build.SourceHTTPS, URL: "https://storage.googleapis.com/minikube/iso/minikube-v1.39.0-amd64.iso"},
-			{Type: build.SourceHTTPS, URL: "https://github.com/kubernetes/minikube/releases/download/v1.39.0/minikube-v1.39.0-amd64.iso"},
-			{Type: build.SourceHTTPS, URL: "https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-v1.39.0-amd64.iso"},
+		Sources: []string{
+			"https://storage.googleapis.com/minikube/iso/minikube-v1.39.0-amd64.iso",
+			"https://github.com/kubernetes/minikube/releases/download/v1.39.0/minikube-v1.39.0-amd64.iso",
+			"https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-v1.39.0-amd64.iso",
 		},
 	}
 	isoWithDigests := &download.Artifact{
 		Version: "v1.40.0",
-		Sources: []build.Source{
-			{Type: build.SourceOCI, Repository: "quay.io/minikube/iso"},
-			{Type: build.SourceOCI, Repository: "docker.io/minikube/iso"},
-			{Type: build.SourceHTTPS, URL: "https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-v1.40.0-amd64.iso"},
+		Sources: []string{
+			"oci://quay.io/minikube/iso",
+			"oci://docker.io/minikube/iso",
+			"https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-v1.40.0-amd64.iso",
 		},
 		Digests: &download.Digests{
 			Index: "sha256:1111111111111111111111111111111111111111111111111111111111111111",

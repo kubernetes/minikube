@@ -6,12 +6,9 @@ kicbase:
 iso:
   version: v1.39.0
   sources:
-  - type: https
-    url: https://storage.googleapis.com/minikube/iso/minikube-v1.39.0-amd64.iso
-  - type: https
-    url: https://github.com/kubernetes/minikube/releases/download/v1.39.0/minikube-v1.39.0-amd64.iso
-  - type: https
-    url: https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-v1.39.0-amd64.iso
+  - https://storage.googleapis.com/minikube/iso/minikube-v1.39.0-amd64.iso
+  - https://github.com/kubernetes/minikube/releases/download/v1.39.0/minikube-v1.39.0-amd64.iso
+  - https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-v1.39.0-amd64.iso
 buildctl: buildctl github.com/moby/buildkit v0.34.2 8c579433824224dc64a158cf8734495b6e2b186a
 containerd: containerd github.com/containerd/containerd/v2 v2.4.2 b7a25261e029d68978bbf290df0a62fc819b3c51
 cri-dockerd: cri-dockerd 0.4.10 (2527b04)

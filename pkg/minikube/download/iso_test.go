@@ -24,7 +24,6 @@ import (
 	"runtime"
 	"testing"
 
-	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/detect"
 	"k8s.io/minikube/pkg/version"
 )
@@ -57,19 +56,10 @@ func TestISOArtifact(t *testing.T) {
 	arch := runtime.GOARCH
 	want := Artifact{
 		Version: v,
-		Sources: []build.Source{
-			{
-				Type: build.SourceHTTPS,
-				URL:  "https://storage.googleapis.com/minikube-builds/iso/24243/minikube-" + v + "-" + arch + ".iso",
-			},
-			{
-				Type: build.SourceHTTPS,
-				URL:  "https://github.com/kubernetes/minikube/releases/download/" + v + "/minikube-" + v + "-" + arch + ".iso",
-			},
-			{
-				Type: build.SourceHTTPS,
-				URL:  "https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-" + v + "-" + arch + ".iso",
-			},
+		Sources: []string{
+			"https://storage.googleapis.com/minikube-builds/iso/24243/minikube-" + v + "-" + arch + ".iso",
+			"https://github.com/kubernetes/minikube/releases/download/" + v + "/minikube-" + v + "-" + arch + ".iso",
+			"https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-" + v + "-" + arch + ".iso",
 		},
 		externalChecksum: true,
 	}
@@ -85,7 +75,7 @@ func TestISOFile(t *testing.T) {
 	}
 
 	isoURL := "file:///path/to/minikube-amd64.iso"
-	iso := Artifact{Sources: []build.Source{{Type: build.SourceFile, URL: isoURL}}}
+	iso := Artifact{Sources: []string{isoURL}}
 	got, err := ISO(iso)
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +97,7 @@ func TestISOCached(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	iso := Artifact{Sources: []build.Source{{Type: build.SourceHTTPS, URL: testISOURL}}}
+	iso := Artifact{Sources: []string{testISOURL}}
 	got, err := ISO(iso)
 	if err != nil {
 		t.Fatal(err)
@@ -124,7 +114,7 @@ func TestISONoChecksum(t *testing.T) {
 		return os.WriteFile(dst, []byte("iso"), 0o644)
 	}
 
-	iso := Artifact{Sources: []build.Source{{Type: build.SourceHTTPS, URL: testISOURL}}}
+	iso := Artifact{Sources: []string{testISOURL}}
 	got, err := ISO(iso)
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +133,7 @@ func TestISOExternalChecksum(t *testing.T) {
 	}
 
 	iso := Artifact{
-		Sources:          []build.Source{{Type: build.SourceHTTPS, URL: testISOURL}},
+		Sources:          []string{testISOURL},
 		externalChecksum: true,
 	}
 	got, err := ISO(iso)
@@ -165,7 +155,7 @@ func TestISODigest(t *testing.T) {
 
 	// The digest is used instead of the external checksum.
 	iso := Artifact{
-		Sources:          []build.Source{{Type: build.SourceHTTPS, URL: testISOURL}},
+		Sources:          []string{testISOURL},
 		Digests:          &Digests{Image: "sha256:abc"},
 		externalChecksum: true,
 	}
@@ -187,9 +177,9 @@ func TestISONextSource(t *testing.T) {
 		return os.WriteFile(dst, []byte("content of the second url"), 0o644)
 	}
 
-	iso := Artifact{Sources: []build.Source{
-		{Type: build.SourceHTTPS, URL: "https://mirror1.example.com/minikube-v1.40.0-amd64.iso"},
-		{Type: build.SourceHTTPS, URL: "https://mirror2.example.com/minikube-v1.40.0-amd64.iso"},
+	iso := Artifact{Sources: []string{
+		"https://mirror1.example.com/minikube-v1.40.0-amd64.iso",
+		"https://mirror2.example.com/minikube-v1.40.0-amd64.iso",
 	}}
 	got, err := ISO(iso)
 	if err != nil {
@@ -204,7 +194,7 @@ func TestISOAllSourcesFail(t *testing.T) {
 		return errors.New("no download for you!")
 	}
 
-	iso := Artifact{Sources: []build.Source{{Type: build.SourceHTTPS, URL: testISOURL}}}
+	iso := Artifact{Sources: []string{testISOURL}}
 	if _, err := ISO(iso); err == nil {
 		t.Fatal("ISO() did not fail")
 	}

@@ -23,7 +23,6 @@ import (
 	"testing"
 
 	"github.com/spf13/viper"
-	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/download"
 )
 
@@ -54,7 +53,6 @@ func TestGetISOArtifactURLs(t *testing.T) {
 	fileURL := "file://" + filepath.ToSlash(isoPath)
 
 	setISOURLs(t,
-		"oci://quay.io/minikube/iso@sha256:abc",
 		"https://example.com/minikube.iso?token=x",
 		"http://example.com/minikube.iso",
 		fileURL,
@@ -67,11 +65,10 @@ func TestGetISOArtifactURLs(t *testing.T) {
 	// User URLs are kept as is and in order, with no version, digests or
 	// checksum.
 	want := download.Artifact{
-		Sources: []build.Source{
-			{Type: build.SourceOCI, URL: "oci://quay.io/minikube/iso@sha256:abc"},
-			{Type: build.SourceHTTPS, URL: "https://example.com/minikube.iso?token=x"},
-			{Type: build.SourceHTTP, URL: "http://example.com/minikube.iso"},
-			{Type: build.SourceFile, URL: fileURL},
+		Sources: []string{
+			"https://example.com/minikube.iso?token=x",
+			"http://example.com/minikube.iso",
+			fileURL,
 		},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -86,9 +83,35 @@ func TestGetISOArtifactMissingFile(t *testing.T) {
 	}
 }
 
+// TestGetISOArtifactInvalidURL checks that --iso-url fails when parsing the
+// flags for a URL that is not valid for its scheme.
 func TestGetISOArtifactInvalidURL(t *testing.T) {
-	setISOURLs(t, "https://example.com/%zz")
-	if _, err := getISOArtifact(); err == nil {
-		t.Fatal("getISOArtifact() did not fail")
+	for _, isoURL := range []string{
+		"https://example.com/%zz",
+		"https:///minikube.iso",
+		"http:///minikube.iso",
+	} {
+		t.Run(isoURL, func(t *testing.T) {
+			setISOURLs(t, isoURL)
+			if got, err := getISOArtifact(); err == nil {
+				t.Fatalf("getISOArtifact() = %+v, want error", got)
+			}
+		})
+	}
+}
+
+// TestGetISOArtifactUnsupportedScheme checks that --iso-url fails when parsing
+// the flags for a scheme the download package does not support.
+func TestGetISOArtifactUnsupportedScheme(t *testing.T) {
+	for _, isoURL := range []string{
+		"ftp://example.com/minikube.iso",
+		"oci://quay.io/minikube/iso:v1.40.0",
+	} {
+		t.Run(isoURL, func(t *testing.T) {
+			setISOURLs(t, isoURL)
+			if got, err := getISOArtifact(); err == nil {
+				t.Fatalf("getISOArtifact() = %+v, want error", got)
+			}
+		})
 	}
 }

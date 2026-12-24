@@ -2,12 +2,9 @@ commit: 937f6eb62e261321adbf97c87618d74817e54c54
 iso:
   version: v1.40.0
   sources:
-  - type: oci
-    repository: quay.io/minikube/iso
-  - type: oci
-    repository: docker.io/minikube/iso
-  - type: https
-    url: https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-v1.40.0-amd64.iso
+  - oci://quay.io/minikube/iso
+  - oci://docker.io/minikube/iso
+  - https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-v1.40.0-amd64.iso
   digests:
     index: sha256:1111111111111111111111111111111111111111111111111111111111111111
     image: sha256:2222222222222222222222222222222222222222222222222222222222222222
