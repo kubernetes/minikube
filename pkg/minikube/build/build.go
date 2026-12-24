@@ -33,9 +33,8 @@ type Artifact struct {
 	Version string `json:"version,omitempty" yaml:"version,omitempty"`
 
 	// Sources lists the download locations in the order they should be tried.
-	// Each source is an OCI, HTTPS, or HTTP URL. An OCI source names a repository in
-	// registry/namespace/image form, without a tag or digest, like
-	// oci://quay.io/minikube/iso. Other sources name the file to download.
+	// Each source is an OCI URL naming a repository in registry/namespace/image
+	// form, without a tag or digest, like oci://quay.io/minikube/iso.
 	Sources []string `json:"sources" yaml:"sources"`
 
 	// Digests contains the expected digests shared by the sources. A nil
@@ -68,10 +67,6 @@ func validateSource(source string) error {
 		if !strings.Contains(reference.Path(repo), "/") {
 			return fmt.Errorf("OCI repository %q must include a namespace and image name", name)
 		}
-	case "https", "http":
-		if u.Hostname() == "" {
-			return fmt.Errorf("%s source URL requires a host", u.Scheme)
-		}
 	default:
 		return fmt.Errorf("unsupported source scheme %q", u.Scheme)
 	}
@@ -85,7 +80,7 @@ type Digests struct {
 	Index string `json:"index,omitempty" yaml:"index,omitempty"`
 
 	// Images maps each architecture to the digest of the artifact blob referenced
-	// by its OCI platform manifest. An HTTP(S) mirror must serve the same bytes.
+	// by its OCI platform manifest. Any fallback download must serve the same bytes.
 	Images map[string]string `json:"images,omitempty" yaml:"images,omitempty"`
 }
 

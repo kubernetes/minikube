@@ -17,6 +17,7 @@ limitations under the License.
 package build
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -30,8 +31,13 @@ func TestKicbase(t *testing.T) {
 		t.Error("missing kicbase sources")
 	}
 	for i, source := range artifact.Sources {
-		if !strings.HasPrefix(source, "oci://") {
-			t.Errorf("sources[%d] = %q, want an OCI source", i, source)
+		u, err := url.Parse(source)
+		if err != nil {
+			t.Errorf("sources[%d] = %q: %v", i, source, err)
+			continue
+		}
+		if u.Scheme != "oci" {
+			t.Errorf("sources[%d] = %q: scheme = %q, want oci", i, source, u.Scheme)
 		}
 	}
 	if artifact.Digests == nil {
@@ -47,8 +53,7 @@ func TestValidateSource(t *testing.T) {
 		"oci://docker.io/minikube/kicbase",
 		"oci://quay.io/minikube/build/kicbase",
 		"oci://localhost:5000/minikube/kicbase",
-		"http://example.com/kicbase.tar",
-		"https://example.com/kicbase.tar?download=1",
+		"OCI://quay.io/minikube/kicbase",
 	}
 	t.Run("valid", func(t *testing.T) {
 		for _, source := range valid {
@@ -65,9 +70,10 @@ func TestValidateSource(t *testing.T) {
 		"oci://quay.io/minikube/kicbase:latest", // Includes a tag.
 		"oci://quay.io/minikube/kicbase?x=1",    // Includes a query.
 		"quay.io/minikube/kicbase",              // Missing scheme.
-		"https://example.com/%zz",               // Invalid percent escape.
+		"oci://quay.io/minikube/%zz",            // Invalid percent escape.
+		"http://example.com/kicbase.tar",        // Unsupported scheme.
+		"https://example.com/kicbase.tar",       // Unsupported scheme.
 		"ftp://example.com/kicbase.tar",         // Unsupported scheme.
-		"https:///kicbase.tar",                  // Missing host.
 		"file:///tmp/kicbase.tar",               // Unsupported scheme.
 	}
 	t.Run("invalid", func(t *testing.T) {
@@ -99,6 +105,8 @@ func TestParseArtifactRejectsInvalidSources(t *testing.T) {
 		{"no scheme", `"quay.io/minikube/kicbase"`},
 		{"OCI with tag", `"oci://quay.io/minikube/kicbase:latest"`},
 		{"unknown scheme", `"ftp://example.com/kicbase.tar"`},
+		{"HTTP source", `"http://example.com/kicbase.tar"`},
+		{"HTTPS source", `"https://example.com/kicbase.tar"`},
 		{"local file", `"file:///tmp/kicbase.tar"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
