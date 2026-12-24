@@ -30,8 +30,8 @@ func TestKicbase(t *testing.T) {
 		t.Error("missing kicbase sources")
 	}
 	for i, source := range artifact.Sources {
-		if !strings.HasPrefix(source, SchemeOCI+"://") {
-			t.Errorf("sources[%d] = %q, want an %s source", i, source, SchemeOCI)
+		if !strings.HasPrefix(source, "oci://") {
+			t.Errorf("sources[%d] = %q, want an OCI source", i, source)
 		}
 	}
 	if artifact.Digests == nil {
@@ -49,10 +49,6 @@ func TestValidateSource(t *testing.T) {
 		"oci://localhost:5000/minikube/kicbase",
 		"http://example.com/kicbase.tar",
 		"https://example.com/kicbase.tar?download=1",
-		"file:///tmp/kicbase.tar",
-		"file:///C:/tmp/kicbase.tar",
-		"file://C:/tmp/kicbase.tar",
-		"file://server/share/kicbase.tar",
 	}
 	t.Run("valid", func(t *testing.T) {
 		for _, source := range valid {
@@ -72,7 +68,7 @@ func TestValidateSource(t *testing.T) {
 		"https://example.com/%zz",               // Invalid percent escape.
 		"ftp://example.com/kicbase.tar",         // Unsupported scheme.
 		"https:///kicbase.tar",                  // Missing host.
-		"file:kicbase.tar",                      // Relative file path.
+		"file:///tmp/kicbase.tar",               // Unsupported scheme.
 	}
 	t.Run("invalid", func(t *testing.T) {
 		for _, source := range invalid {
@@ -103,6 +99,7 @@ func TestParseArtifactRejectsInvalidSources(t *testing.T) {
 		{"no scheme", `"quay.io/minikube/kicbase"`},
 		{"OCI with tag", `"oci://quay.io/minikube/kicbase:latest"`},
 		{"unknown scheme", `"ftp://example.com/kicbase.tar"`},
+		{"local file", `"file:///tmp/kicbase.tar"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const primary = `"oci://quay.io/minikube/kicbase"`

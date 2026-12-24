@@ -19,7 +19,6 @@ package build
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -28,24 +27,13 @@ import (
 	"github.com/distribution/reference"
 )
 
-// Scheme names how a source is fetched. It is the scheme of the source URL.
-const (
-	SchemeOCI   = "oci"
-	SchemeHTTPS = "https"
-	SchemeHTTP  = "http"
-	SchemeFile  = "file"
-)
-
-// Schemes lists the supported source URL schemes.
-var Schemes = []string{SchemeOCI, SchemeHTTPS, SchemeHTTP, SchemeFile}
-
 // Artifact describes a build or release artifact.
 type Artifact struct {
 	// Version is the semantic version of the build or release, optionally prefixed with v.
 	Version string `json:"version,omitempty" yaml:"version,omitempty"`
 
 	// Sources lists the download locations in the order they should be tried.
-	// Each source is a URL. An OCI source names a repository in
+	// Each source is an OCI, HTTPS, or HTTP URL. An OCI source names a repository in
 	// registry/namespace/image form, without a tag or digest, like
 	// oci://quay.io/minikube/iso. Other sources name the file to download.
 	Sources []string `json:"sources" yaml:"sources"`
@@ -62,7 +50,7 @@ func validateSource(source string) error {
 		return fmt.Errorf("invalid source URL: %w", err)
 	}
 	switch u.Scheme {
-	case SchemeOCI:
+	case "oci":
 		if u.RawQuery != "" || u.Fragment != "" || u.User != nil {
 			return fmt.Errorf("OCI source %q must be a plain repository", source)
 		}
@@ -80,16 +68,12 @@ func validateSource(source string) error {
 		if !strings.Contains(reference.Path(repo), "/") {
 			return fmt.Errorf("OCI repository %q must include a namespace and image name", name)
 		}
-	case SchemeHTTPS, SchemeHTTP:
+	case "https", "http":
 		if u.Hostname() == "" {
 			return fmt.Errorf("%s source URL requires a host", u.Scheme)
 		}
-	case SchemeFile:
-		if !strings.HasPrefix(u.Path, "/") {
-			return errors.New("file source URL requires an absolute path")
-		}
 	default:
-		return fmt.Errorf("unsupported source scheme %q, want one of %s", u.Scheme, strings.Join(Schemes, ", "))
+		return fmt.Errorf("unsupported source scheme %q", u.Scheme)
 	}
 	return nil
 }
