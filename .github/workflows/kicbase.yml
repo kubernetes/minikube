@@ -467,6 +467,7 @@ jobs:
         env:
           IMAGE_REF: ${{ needs.start.outputs.image_ref }}
           KIC_VERSION: ${{ needs.start.outputs.kic_version }}
+          PR_NUMBER: ${{ needs.start.outputs.pr_number }}
         run: |
           # Publish only the workflow's expected archives, by digest and without temporary tags.
           arches=$(jq --raw-output '.[].arch' <<< "$BUILD_MATRIX")
@@ -479,11 +480,14 @@ jobs:
           done
 
           tag="$IMAGE_REF:$KIC_VERSION"
+          pr_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$PR_NUMBER"
           metadata_file="$RUNNER_TEMP/kicbase-metadata.json"
 
-          # Create the multi-arch index and push it to the registry under the final tag.
+          # Record the source PR and build version on the index, not the platform images.
           docker buildx imagetools create \
             --tag "$tag" \
+            --annotation "index:io.k8s.minikube.build.pr-url=$pr_url" \
+            --annotation "index:org.opencontainers.image.version=$KIC_VERSION" \
             --metadata-file "$metadata_file" \
             "${image_refs[@]}"
 
