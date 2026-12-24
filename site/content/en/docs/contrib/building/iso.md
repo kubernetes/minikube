@@ -90,6 +90,21 @@ without docker. You must install docker on the build host.
 $ ./out/minikube start --iso-url=file://$(pwd)/out/minikube-<arch>.iso
 ```
 
+## Using an ISO image from a registry
+
+`--iso-url` also accepts an OCI registry reference by tag or digest:
+
+```shell
+$ ./out/minikube start --iso-url=oci://quay.io/minikube/iso:<version>
+```
+
+minikube pulls the ISO for the host architecture and caches it as
+`~/.minikube/cache/iso/<arch>/minikube-<version>-<arch>.iso`, where `<version>`
+comes from the `org.opencontainers.image.version` annotation of the image index.
+
+An existing cache file is used without checking where it came from. If you test
+another ISO with the same version, delete the cached file first.
+
 ## Modifying buildroot components
 
 To change which Linux userland components are included by the guest VM, use this to modify the buildroot configuration:
