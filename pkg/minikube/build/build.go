@@ -19,6 +19,7 @@ package build
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -32,7 +33,7 @@ type Artifact struct {
 	// Version is the semantic version of the build or release, optionally prefixed with v.
 	Version string `json:"version,omitempty" yaml:"version,omitempty"`
 
-	// Sources lists the download locations in the order they should be tried.
+	// Sources lists one or more download locations in the order they should be tried.
 	// Each source is an OCI URL naming a repository in registry/namespace/image
 	// form, without a tag or digest, like oci://quay.io/minikube/iso.
 	Sources []string `json:"sources" yaml:"sources"`
@@ -43,9 +44,9 @@ type Artifact struct {
 
 // Digests contains pins shared by the sources in a record.
 type Digests struct {
-	// Index is the digest of the multi-platform OCI index shared by the
-	// registry sources.
-	Index string `json:"index,omitempty" yaml:"index,omitempty"`
+	// Index is the required digest of the multi-platform OCI index shared by
+	// the registry sources.
+	Index string `json:"index" yaml:"index"`
 
 	// Images maps each architecture to the digest of the artifact blob referenced
 	// by its OCI platform manifest. Any fallback download must serve the same bytes.
@@ -68,10 +69,16 @@ func validateArtifact(artifact Artifact) error {
 	if _, err := semver.Parse(strings.TrimPrefix(artifact.Version, "v")); err != nil {
 		return fmt.Errorf("invalid semantic version %q: %w", artifact.Version, err)
 	}
+	if len(artifact.Sources) == 0 {
+		return errors.New("missing OCI sources")
+	}
 	for i, source := range artifact.Sources {
 		if err := validateSource(source); err != nil {
 			return fmt.Errorf("sources[%d]: %w", i, err)
 		}
+	}
+	if artifact.Digests.Index == "" {
+		return errors.New("missing OCI index digest")
 	}
 	return nil
 }

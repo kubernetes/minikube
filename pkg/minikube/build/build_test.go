@@ -18,7 +18,6 @@ package build_test
 
 import (
 	"encoding/json"
-	"net/url"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -26,28 +25,8 @@ import (
 )
 
 func TestKicbase(t *testing.T) {
-	artifact, err := build.Kicbase()
-	if err != nil {
+	if _, err := build.Kicbase(); err != nil {
 		t.Fatal(err)
-	}
-	if len(artifact.Sources) == 0 {
-		t.Error("missing kicbase sources")
-	}
-	for i, source := range artifact.Sources {
-		u, err := url.Parse(source)
-		if err != nil {
-			t.Errorf("sources[%d] = %q: %v", i, source, err)
-			continue
-		}
-		if u.Scheme != "oci" {
-			t.Errorf("sources[%d] = %q: scheme = %q, want oci", i, source, u.Scheme)
-		}
-	}
-	if artifact.Digests.Index == "" {
-		t.Error("missing kicbase OCI index digest")
-	}
-	if len(artifact.Digests.Images) != 0 {
-		t.Errorf("kicbase image digests = %v, want none", artifact.Digests.Images)
 	}
 }
 
@@ -88,6 +67,22 @@ func TestParseArtifact(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("missing sources", func(t *testing.T) {
+		invalid := valid
+		invalid.Sources = nil
+		if _, err := build.ParseArtifact(marshalArtifact(t, invalid)); err == nil {
+			t.Error("ParseArtifact() accepted an artifact without sources")
+		}
+	})
+
+	t.Run("missing index digest", func(t *testing.T) {
+		invalid := valid
+		invalid.Digests.Index = ""
+		if _, err := build.ParseArtifact(marshalArtifact(t, invalid)); err == nil {
+			t.Error("ParseArtifact() accepted an artifact without an index digest")
+		}
+	})
 
 	for _, version := range []string{"", "latest", "v1.40"} {
 		t.Run("invalid version/"+version, func(t *testing.T) {

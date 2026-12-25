@@ -37,9 +37,9 @@ import (
 	"k8s.io/klog/v2"
 	cmdcfg "k8s.io/minikube/cmd/minikube/cmd/config"
 	"k8s.io/minikube/cmd/minikube/cmd/flags"
-	"k8s.io/minikube/pkg/drivers/kic"
 	"k8s.io/minikube/pkg/drivers/kic/oci"
 	"k8s.io/minikube/pkg/libmachine"
+	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/cluster"
 	"k8s.io/minikube/pkg/minikube/config"
 	"k8s.io/minikube/pkg/minikube/constants"
@@ -162,13 +162,15 @@ func kicbaseImages(ctx context.Context, ociBin string) ([]string, error) {
 		return nil, nil
 	}
 
-	// create list of possible kicbase images
-	kicImages := []string{kic.BaseImage}
-	kicImages = append(kicImages, kic.FallbackImages...)
+	artifact, err := build.Kicbase()
+	if err != nil {
+		return nil, err
+	}
 
-	kicImagesRepo := []string{}
-	for _, img := range kicImages {
-		kicImagesRepo = append(kicImagesRepo, strings.Split(img, ":")[0])
+	kicImagesRepo := make([]string, 0, len(artifact.Sources))
+	for _, source := range artifact.Sources {
+		_, repository, _ := strings.Cut(source, "://")
+		kicImagesRepo = append(kicImagesRepo, repository)
 	}
 
 	allImages, err := oci.ListImagesRepository(ctx, ociBin)

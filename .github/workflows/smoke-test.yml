@@ -7,20 +7,24 @@ on:
       - "go.mod"
       - "**.go"
       - "Makefile"
+      - "VERSION"
       - "!hack/**"
       - "!site/**"
       - "!**.md"
       - "!**.json"
+      - "pkg/minikube/build/*.json"
   pull_request:
     paths:
       - "go.mod"
       - "**.go"
       - "Makefile"
+      - "VERSION"
       - ".github/workflows/smoke-test.yml"
       - "!hack/**"
       - "!site/**"
       - "!**.md"
       - "!**.json"
+      - "pkg/minikube/build/*.json"
   workflow_dispatch:
 env:
   GOPROXY: https://proxy.golang.org
