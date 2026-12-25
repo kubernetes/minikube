@@ -34,6 +34,7 @@ import (
 	"golang.org/x/sync/errgroup"
 	"k8s.io/klog/v2"
 	"k8s.io/minikube/pkg/drivers/kic"
+	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/config"
 	"k8s.io/minikube/pkg/minikube/constants"
 	"k8s.io/minikube/pkg/minikube/download"
@@ -130,17 +131,27 @@ func doCacheBinaries(k8sVersion, containerRuntime, driverName, binariesURL strin
 }
 
 // beginDownloadKicBaseImage downloads the kic image
-func beginDownloadKicBaseImage(g *errgroup.Group, cc *config.ClusterConfig, downloadOnly bool) {
+func beginDownloadKicBaseImage(g *errgroup.Group, cc *config.ClusterConfig, downloadOnly bool) error {
+	artifact, err := build.Kicbase()
+	if err != nil {
+		return fmt.Errorf("load kicbase metadata: %w", err)
+	}
+	images := kic.Images(artifact)
+	if cc.KicBaseImage == "" {
+		cc.KicBaseImage = images[0]
+	}
 
 	klog.Infof("Beginning downloading kic base image for %s with %s", cc.Driver, cc.KubernetesConfig.ContainerRuntime)
 	register.Reg.SetStep(register.PullingBaseImage)
-	out.Step(style.Pulling, "Pulling base image {{.kicVersion}} ...", out.V{"kicVersion": kic.Version})
+	out.Step(style.Pulling, "Pulling base image {{.kicVersion}} ...", out.V{"kicVersion": artifact.Version})
 	g.Go(func() error {
 		baseImg := cc.KicBaseImage
-		if baseImg == kic.BaseImage && len(cc.KubernetesConfig.ImageRepository) != 0 {
+		if baseImg == images[0] && cc.KubernetesConfig.ImageRepository != "" {
 			baseImg = updateKicImageRepo(baseImg, cc.KubernetesConfig.ImageRepository)
 			cc.KicBaseImage = baseImg
 		}
+		references := append([]string{baseImg}, images[1:]...)
+
 		var finalImg string
 		// If we end up using a fallback image, notify the user
 		defer func() {
@@ -153,7 +164,7 @@ func beginDownloadKicBaseImage(g *errgroup.Group, cc *config.ClusterConfig, down
 		}()
 		// first we try to download the kicbase image (and fall back images) from docker registry
 		var err error
-		for _, img := range append([]string{baseImg}, kic.FallbackImages...) {
+		for _, img := range references {
 
 			if driver.IsDocker(cc.Driver) && download.ImageExistsInDaemon(img) && !downloadOnly {
 				klog.Infof("%s exists in daemon, skipping load", img)
@@ -182,7 +193,7 @@ func beginDownloadKicBaseImage(g *errgroup.Group, cc *config.ClusterConfig, down
 			}
 			klog.Infof("failed to download %s, will try fallback image if available: %v", img, err)
 		}
-		kicbaseVersion := kic.Version
+		kicbaseVersion := artifact.Version
 		if !download.HasKicbaseRelease(kicbaseVersion) {
 			return fmt.Errorf("failed to download kicbase %s from any configured registry", kicbaseVersion)
 		}
@@ -219,6 +230,7 @@ func beginDownloadKicBaseImage(g *errgroup.Group, cc *config.ClusterConfig, down
 		return nil
 
 	})
+	return nil
 }
 
 // waitDownloadKicBaseImage blocks until the base image for KIC is downloaded.
@@ -226,7 +238,10 @@ func waitDownloadKicBaseImage(g *errgroup.Group) {
 	if err := g.Wait(); err != nil {
 		if errors.Is(err, image.ErrGithubNeedsLogin) {
 			klog.Warningf("Error downloading kic artifacts: %v", err)
-			out.ErrT(style.Connectivity, "Unfortunately, could not download the base image {{.image_name}} ", out.V{"image_name": image.Tag(kic.BaseImage)})
+			if artifact, err := build.Kicbase(); err == nil {
+				images := kic.Images(artifact)
+				out.ErrT(style.Connectivity, "Unfortunately, could not download the base image {{.image_name}} ", out.V{"image_name": image.Tag(images[0])})
+			}
 			out.WarningT("In order to use the fall back image, you need to log in to the github packages registry")
 			out.Styled(style.Documentation, `Please visit the following link for documentation around this:
 	https://help.github.com/en/packages/using-github-packages-with-your-projects-ecosystem/configuring-docker-for-use-with-github-packages#authenticating-to-github-packages
