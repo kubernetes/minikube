@@ -309,7 +309,7 @@ jobs:
           fi
 
           # VERSION comes from the PR. Reject newlines and special characters before
-          # writing it to GITHUB_OUTPUT or using it in image tags and sed replacements.
+          # writing it to GITHUB_OUTPUT or using it in image tags.
           if [[ ! "$version" =~ ^[a-zA-Z0-9._-]+$ ]]; then
             fail "Invalid VERSION at ${HEAD_SHA}"
           fi
@@ -574,13 +574,6 @@ jobs:
           KIC_VERSION: ${{ needs.start.outputs.kic_version }}
           DIGEST: ${{ needs.push.outputs.digest }}
         run: |
-          sed -i \
-            -e "s|Version = .*|Version = \"${KIC_VERSION}\"|" \
-            -e "s|baseImageSHA = .*|baseImageSHA = \"${DIGEST#sha256:}\"|" \
-            -e "s|gcrRepo = .*|gcrRepo = \"${IMAGE_REF}\"|" \
-            -e "s|dockerhubRepo = .*|dockerhubRepo = \"${IMAGE_REF}\"|" \
-            pkg/drivers/kic/types.go
-
           jq --null-input \
             --arg version "$KIC_VERSION" \
             --arg source "oci://$IMAGE_REF" \
@@ -775,16 +768,9 @@ jobs:
               details=$(cat <<EOF
           ${details}
 
-          To update the PR, run these commands, then commit and push both files:
+          To update the PR, run this command, then commit and push the change:
 
           \`\`\`
-          sed -i \\
-            -e 's|Version = .*|Version = "${KIC_VERSION}"|' \\
-            -e 's|baseImageSHA = .*|baseImageSHA = "${DIGEST#sha256:}"|' \\
-            -e 's|gcrRepo = .*|gcrRepo = "${IMAGE_REF}"|' \\
-            -e 's|dockerhubRepo = .*|dockerhubRepo = "${IMAGE_REF}"|' \\
-            pkg/drivers/kic/types.go
-
           jq --null-input \\
             --arg version '${KIC_VERSION}' \\
             --arg source 'oci://${IMAGE_REF}' \\

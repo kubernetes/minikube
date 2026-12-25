@@ -17,46 +17,11 @@ limitations under the License.
 package kic
 
 import (
-	"fmt"
 	"strings"
 
 	"k8s.io/minikube/pkg/drivers/kic/oci"
 	"k8s.io/minikube/pkg/minikube/build"
 )
-
-const (
-	// Version is the current version of kic
-	Version = "v0.0.51-1797875850-24318"
-
-	// SHA of the kic base image
-	baseImageSHA = "9c009d84b86bba96eb8747e197656eade5189fcd5e9c3401cbc96cabcf323358"
-	// The name of the GCR kicbase repository
-	gcrRepo = "quay.io/minikube/build/kicbase"
-	// The name of the Dockerhub kicbase repository
-	dockerhubRepo = "quay.io/minikube/build/kicbase"
-)
-
-var (
-	// BaseImage is the base image is used to spin up kic containers. it uses same base-image as kind.
-	BaseImage = fmt.Sprintf("%s:%s@sha256:%s", gcrRepo, Version, baseImageSHA)
-
-	// FallbackImages are backup base images in case gcr isn't available
-	FallbackImages = []string{
-		// the fallback of BaseImage in case gcr.io is not available. stored in docker hub
-		// same image is push to https://github.com/kicbase/stable
-		fmt.Sprintf("%s:%s@sha256:%s", dockerhubRepo, Version, baseImageSHA),
-		// try without sha because #11068
-		fmt.Sprintf("%s:%s", gcrRepo, Version),
-		fmt.Sprintf("%s:%s", dockerhubRepo, Version),
-	}
-)
-
-// DefaultImages returns the kicbase images used by default, in priority order.
-// Only the primary image is published at the moment; additional registry
-// fallbacks can be appended when they are available.
-func DefaultImages() []string {
-	return []string{BaseImage}
-}
 
 // ImageReferences describes the bundled kicbase version and pull order.
 type ImageReferences struct {
