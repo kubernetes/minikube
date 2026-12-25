@@ -179,22 +179,6 @@ jobs:
           build_matrix=$(jq --compact-output . <<< "$BUILD_MATRIX")
           echo "build_matrix=${build_matrix}" >> "$GITHUB_OUTPUT"
 
-      - name: Check out the workflow commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-
-      - name: Derive the image tag from the trusted checkout
-        id: tag
-        env:
-          PR_NUMBER: ${{ steps.input.outputs.pr_number }}
-        run: |
-          kv=$(grep -E "Version =" pkg/drivers/kic/types.go | cut -d \" -f 2 | cut -d "-" -f 1)
-          kic_version="${kv}-$(date +%s)-${PR_NUMBER}"
-          echo "kic_version=${kic_version}" >> "$GITHUB_OUTPUT"
-          echo "Using KIC version: $kic_version"
-
       # Pin the build to the resolved head. Even if an earlier check failed,
       # read the PR metadata so the rejection comment can include the SHA.
       - name: Resolve PR head
@@ -301,6 +285,39 @@ jobs:
               "${head_info}, pushed=${last_pushed_at}, comment=${COMMENT_AT}"
           fi
 
+      # Use the same PR head as the build, including any release version bump.
+      - name: Derive the image tag from the PR's minikube version
+        id: tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.input.outputs.pr_number }}
+          PR_REPO: ${{ steps.pr.outputs.pr_repo }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+        run: |
+          fail() {
+            echo "error=$1" >> "$GITHUB_OUTPUT"
+            echo "::error::$1"
+            exit 1
+          }
+
+          if ! version=$(
+            gh api "repos/${PR_REPO}/contents/VERSION?ref=${HEAD_SHA}" \
+              -H "Accept: application/vnd.github.raw"
+          ); then
+            fail "Failed to read VERSION at ${HEAD_SHA}"
+          fi
+
+          # VERSION comes from the PR. Reject newlines and special characters before
+          # writing it to GITHUB_OUTPUT or using it in image tags and sed replacements.
+          if [[ ! "$version" =~ ^[a-zA-Z0-9._-]+$ ]]; then
+            fail "Invalid VERSION at ${HEAD_SHA}"
+          fi
+
+          kic_version="${version}-$(date +%s)-${PR_NUMBER}"
+          echo "kic_version=${kic_version}" >> "$GITHUB_OUTPUT"
+          echo "Using KIC version: $kic_version"
+
       - name: Set pending status
         id: status
         env:
@@ -325,7 +342,7 @@ jobs:
           PR_NUMBER: ${{ steps.input.outputs.pr_number || github.event.issue.number }}
           HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
           STATUS_OUTCOME: ${{ steps.status.outcome }}
-          ERROR: ${{ steps.owners.outputs.error || steps.comment.outputs.error }}
+          ERROR: ${{ steps.owners.outputs.error || steps.comment.outputs.error || steps.tag.outputs.error }}
         run: |
           if [ "${STATUS_OUTCOME}" = success ]; then
             emoji=😄
