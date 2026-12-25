@@ -12,6 +12,7 @@ on:
       - "!deploy/kicbase/**"
       - "!deploy/iso/**"
       - "!site/**"
+      - "pkg/minikube/build/*.json"
 env:
   GOPROXY: https://proxy.golang.org
   GO_VERSION: '1.27.4'
