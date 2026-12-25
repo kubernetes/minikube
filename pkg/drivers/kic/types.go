@@ -18,8 +18,10 @@ package kic
 
 import (
 	"fmt"
+	"strings"
 
 	"k8s.io/minikube/pkg/drivers/kic/oci"
+	"k8s.io/minikube/pkg/minikube/build"
 )
 
 const (
@@ -54,6 +56,43 @@ var (
 // fallbacks can be appended when they are available.
 func DefaultImages() []string {
 	return []string{BaseImage}
+}
+
+// ImageReferences describes the bundled kicbase version and pull order.
+type ImageReferences struct {
+	// Version is the version of the bundled kicbase image.
+	Version string
+
+	// References is the non-empty retry order: the digest-pinned primary,
+	// digest-pinned mirrors, then tag-only references.
+	References []string
+}
+
+// Images loads the bundled kicbase image references on demand.
+func Images() (ImageReferences, error) {
+	artifact, err := build.Kicbase()
+	if err != nil {
+		return ImageReferences{}, err
+	}
+
+	tagged := make([]string, 0, len(artifact.Sources))
+	for _, source := range artifact.Sources {
+		// build.Kicbase validates that each source is an OCI repository.
+		_, repository, _ := strings.Cut(source, "://")
+		tagged = append(tagged, repository+":"+artifact.Version)
+	}
+
+	images := make([]string, 0, len(tagged)*2)
+	for _, ref := range tagged {
+		images = append(images, ref+"@"+artifact.Digests.Index)
+	}
+	// Keep the legacy tag-only retries for #11068 after all pinned images.
+	images = append(images, tagged...)
+
+	return ImageReferences{
+		Version:    artifact.Version,
+		References: images,
+	}, nil
 }
 
 // Config is configuration for the kic driver used by registry
