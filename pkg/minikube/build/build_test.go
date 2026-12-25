@@ -18,7 +18,8 @@ package build_test
 
 import (
 	"encoding/json"
-	"net/url"
+	"maps"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -26,28 +27,8 @@ import (
 )
 
 func TestKicbase(t *testing.T) {
-	artifact, err := build.Kicbase()
-	if err != nil {
+	if _, err := build.Kicbase(); err != nil {
 		t.Fatal(err)
-	}
-	if len(artifact.Sources) == 0 {
-		t.Error("missing kicbase sources")
-	}
-	for i, source := range artifact.Sources {
-		u, err := url.Parse(source)
-		if err != nil {
-			t.Errorf("sources[%d] = %q: %v", i, source, err)
-			continue
-		}
-		if u.Scheme != "oci" {
-			t.Errorf("sources[%d] = %q: scheme = %q, want oci", i, source, u.Scheme)
-		}
-	}
-	if artifact.Digests.Index == "" {
-		t.Error("missing kicbase OCI index digest")
-	}
-	if len(artifact.Digests.Images) != 0 {
-		t.Errorf("kicbase image digests = %v, want none", artifact.Digests.Images)
 	}
 }
 
@@ -85,6 +66,40 @@ func TestParseArtifact(t *testing.T) {
 			}
 			if diff := cmp.Diff(tc.want, got); diff != "" {
 				t.Errorf("ParseArtifact() mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+
+	t.Run("missing sources", func(t *testing.T) {
+		invalid := valid
+		invalid.Sources = nil
+		if _, err := build.ParseArtifact(marshalArtifact(t, invalid)); err == nil {
+			t.Error("ParseArtifact() accepted an artifact without sources")
+		}
+	})
+
+	for _, tc := range []struct {
+		name   string
+		digest string
+	}{
+		{"empty", ""},
+		{"missing algorithm", strings.Repeat("1", 64)},
+		{"incorrect length", "sha256:" + strings.Repeat("1", 63)},
+		{"non-hexadecimal", "sha256:" + strings.Repeat("z", 64)},
+	} {
+		t.Run("invalid index digest/"+tc.name, func(t *testing.T) {
+			invalid := valid
+			invalid.Digests.Index = tc.digest
+			if _, err := build.ParseArtifact(marshalArtifact(t, invalid)); err == nil {
+				t.Errorf("ParseArtifact() accepted invalid index digest %q", tc.digest)
+			}
+		})
+		t.Run("invalid image digest/"+tc.name, func(t *testing.T) {
+			invalid := withImages
+			invalid.Digests.Images = maps.Clone(withImages.Digests.Images)
+			invalid.Digests.Images["arm64"] = tc.digest
+			if _, err := build.ParseArtifact(marshalArtifact(t, invalid)); err == nil {
+				t.Errorf("ParseArtifact() accepted invalid arm64 image digest %q", tc.digest)
 			}
 		})
 	}
