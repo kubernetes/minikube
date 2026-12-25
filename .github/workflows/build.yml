@@ -8,6 +8,7 @@ on:
       - "go.mod"
       - "**.go"
       - "Makefile"
+      - "VERSION"
       - "!deploy/kicbase/**"
       - "!deploy/iso/**"
       - "!site/**"
