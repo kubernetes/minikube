@@ -66,14 +66,19 @@ func TestGetKubernetesVersion(t *testing.T) {
 			cfg:             &cfg.ClusterConfig{KubernetesConfig: cfg.KubernetesConfig{KubernetesVersion: "v1.15.0"}},
 		},
 		{
-			description:     "kubernetes-version without patch version",
-			expectedVersion: "v1.16.15",
-			paramVersion:    "v1.16",
+			description:     "oldest supported kubernetes-version without patch version",
+			expectedVersion: "v" + getLatestPatch("1.35"),
+			paramVersion:    "v1.35",
 		},
 		{
-			description:     "kubernetes-version without patch version",
-			expectedVersion: "v1.16.15",
-			paramVersion:    "1.16",
+			description:     "oldest supported kubernetes-version without patch version and v prefix",
+			expectedVersion: "v" + getLatestPatch("1.35"),
+			paramVersion:    "1.35",
+		},
+		{
+			description:     "most recent EOL kubernetes-version without patch version",
+			expectedVersion: "v" + getLatestPatch("1.34"),
+			paramVersion:    "1.34",
 		},
 		{
 			description:     "kubernetes-version given as 'stable', no config",
@@ -112,10 +117,33 @@ func TestGetKubernetesVersion(t *testing.T) {
 
 			// check whether we are getting the expected version
 			if version != test.expectedVersion {
-				t.Fatalf("test failed because the expected version %s is not returned", test.expectedVersion)
+				t.Fatalf("test failed: want %s, got %q (err: %v)", test.expectedVersion, version, err)
 			}
 		})
 	}
+}
+
+func TestValidateKubernetesVersionAllowsForcedPrunedVersion(t *testing.T) {
+	const requestedVersion = "v1.33.13"
+	if slices.Contains(constants.ValidKubernetesVersions, requestedVersion) {
+		t.Fatalf("test version %s unexpectedly appears in ValidKubernetesVersions", requestedVersion)
+	}
+	if _, ok := constants.KubeadmImages[requestedVersion]; !ok {
+		t.Fatalf("test version %s has no kubeadm image metadata", requestedVersion)
+	}
+
+	previousVersion := viper.Get(kubernetesVersion)
+	previousForce := viper.Get(force)
+	t.Cleanup(func() {
+		viper.Set(kubernetesVersion, previousVersion)
+		viper.Set(force, previousForce)
+	})
+	viper.Set(kubernetesVersion, requestedVersion)
+	viper.Set(force, true)
+
+	// This version is older than the supported range and absent from the pruned
+	// version list, but --force must still allow an exact version request.
+	validateKubernetesVersion(nil)
 }
 
 var checkRepoMock = func(_ semver.Version, _ string) error { return nil }
