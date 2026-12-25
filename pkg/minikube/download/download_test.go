@@ -20,10 +20,14 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
+	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/constants"
 	"k8s.io/minikube/pkg/minikube/localpath"
 )
@@ -37,6 +41,70 @@ func TestDownload(t *testing.T) {
 	t.Run("PreloadExistsCaching", testPreloadExistsCaching)
 	t.Run("PreloadWithCachedSizeZero", testPreloadWithCachedSizeZero)
 	t.Run("DownloadPreloadWithoutChecksum", testDownloadPreloadWithoutChecksum)
+}
+
+func TestKicbaseArtifact(t *testing.T) {
+	const (
+		buildPrimary     = "oci://quay.io/minikube/build/kicbase"
+		releasePrimary   = "oci://quay.io/minikube/kicbase"
+		releaseSecondary = "oci://docker.io/minikube/kicbase"
+		index            = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	)
+	releaseDigests := build.Digests{
+		Index: index,
+		Images: map[string]string{
+			"amd64":   "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+			"arm64":   "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+			"ppc64le": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+			"s390x":   "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+		},
+	}
+	for _, tc := range []struct {
+		name  string
+		input build.Artifact
+		want  Artifact
+	}{
+		{
+			name: "build",
+			input: build.Artifact{
+				Version: "v1.40.0-1797875850-24339",
+				Sources: []string{buildPrimary},
+				Digests: build.Digests{Index: index},
+			},
+			want: Artifact{
+				Version: "v1.40.0-1797875850-24339",
+				Sources: []string{buildPrimary},
+				Digests: &Digests{Index: index},
+			},
+		},
+		{
+			name: "release",
+			input: build.Artifact{
+				Version: "v1.40.0",
+				Sources: []string{releasePrimary, releaseSecondary},
+				Digests: releaseDigests,
+			},
+			want: Artifact{
+				Version: "v1.40.0",
+				Sources: []string{
+					releasePrimary,
+					releaseSecondary,
+					kicbaseTarballURL("v1.40.0"),
+				},
+				Digests: &Digests{
+					Index: index,
+					Image: releaseDigests.Images[runtime.GOARCH],
+				},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := KicbaseArtifact(tc.input)
+			if diff := cmp.Diff(tc.want, got, cmpopts.IgnoreUnexported(Artifact{})); diff != "" {
+				t.Fatalf("KicbaseArtifact() mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
 }
 
 func TestHasKicbaseRelease(t *testing.T) {
