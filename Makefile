@@ -16,8 +16,7 @@
 VERSION_MAJOR ?= 1
 VERSION_MINOR ?= 39
 VERSION_BUILD ?= 0
-RAW_VERSION=$(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_BUILD)
-VERSION ?= v$(RAW_VERSION)
+VERSION ?= v$(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_BUILD)
 
 KUBERNETES_VERSION ?= $(shell grep -E "DefaultKubernetesVersion =" pkg/minikube/constants/constants.go | cut -d \" -f2)
 KIC_VERSION ?= $(shell grep -E "Version =" pkg/drivers/kic/types.go | cut -d \" -f2)
@@ -27,11 +26,11 @@ HTMLTEST_VERSION ?= v0.17.0
 # Default to .0 for higher cache hit rates, as build increments typically don't require new ISO versions
 ISO_VERSION ?= v1.39.0-1797063885-24243
 
-# Dashes are valid in semver, but not Linux packaging. Use ~ to delimit alpha/beta
-DEB_VERSION ?= $(subst -,~,$(RAW_VERSION))
+# Strip the leading v and use ~ so prereleases sort before the final release.
+override DEB_VERSION := $(subst -,~,$(patsubst v%,%,$(VERSION)))
 DEB_REVISION ?= 0
 
-RPM_VERSION ?= $(DEB_VERSION)
+override RPM_VERSION := $(DEB_VERSION)
 RPM_REVISION ?= 0
 
 # used by hack/jenkins/release_build_and_upload.sh, see also BUILD_IMAGE below
