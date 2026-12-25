@@ -182,9 +182,10 @@ func beginDownloadKicBaseImage(g *errgroup.Group, cc *config.ClusterConfig, down
 			}
 			klog.Infof("failed to download %s, will try fallback image if available: %v", img, err)
 		}
-		// second if we failed to download any fallback image
-		// that means probably all registries are blocked by network issues
-		// we can try to download the image from minikube release page
+		kicbaseVersion := kic.Version
+		if !download.HasKicbaseRelease(kicbaseVersion) {
+			return fmt.Errorf("failed to download kicbase %s from any configured registry", kicbaseVersion)
+		}
 
 		// if we reach here, that means the user cannot have access to any docker registry
 		// this means the user is very likely to have a network issue
@@ -201,7 +202,6 @@ func beginDownloadKicBaseImage(g *errgroup.Group, cc *config.ClusterConfig, down
 		}
 		out.Ln("")
 
-		kicbaseVersion := strings.Split(kic.Version, "-")[0]
 		_, err = download.GHKicbaseTarballToCache(kicbaseVersion)
 		if err != nil {
 			klog.Infof("failed to download kicbase from github")

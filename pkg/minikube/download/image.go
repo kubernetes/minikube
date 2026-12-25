@@ -227,9 +227,19 @@ func ImageToCache(img string) error {
 	}
 }
 
+// HasKicbaseRelease reports whether the version qualifies for a release
+// tarball download: it must be non-empty and have no suffix.
+// It does not check GitHub for the asset.
+func HasKicbaseRelease(kicBaseVersion string) bool {
+	return kicBaseVersion != "" && !strings.ContainsAny(kicBaseVersion, "-+")
+}
+
 // GHKicbaseTarballToCache try to download the tarball of kicbase from github release.
 // This is the last resort, in case of all docker registry is not available.
 func GHKicbaseTarballToCache(kicBaseVersion string) (string, error) {
+	if !HasKicbaseRelease(kicBaseVersion) {
+		return "", fmt.Errorf("no GitHub release fallback for kicbase %q", kicBaseVersion)
+	}
 	imageName := fmt.Sprintf("kicbase/stable:%s", kicBaseVersion)
 	f := imagePathInCache(imageName)
 	fileLock := f + ".lock"
