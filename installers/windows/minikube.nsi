@@ -11,10 +11,8 @@
 !define APPNAME "Minikube"
 !define COMPANYNAME "Kubernetes"
 !define DESCRIPTION "A Local Kubernetes Development Environment"
-# These three must be integers
-!define VERSIONMAJOR --VERSION_MAJOR--
-!define VERSIONMINOR --VERSION_MINOR--
-!define VERSIONBUILD --VERSION_BUILD--
+!define VERSION "--VERSION--"
+!searchparse "${VERSION}" "" VERSIONMAJOR "." VERSIONMINOR "."
 # These will be displayed by the "Click here for support information" link in "Add/Remove Programs"
 # It is possible to use "mailto:" links in here to open the email client
 !define HELPURL "https://github.com/kubernetes/minikube" # "Support Information" link
@@ -149,7 +147,7 @@ Section "Install"
 	WriteRegStr HKLM "${UNINSTALLDIR}" "HelpLink" "${HELPURL}"
 	WriteRegStr HKLM "${UNINSTALLDIR}" "URLUpdateInfo" "${UPDATEURL}"
 	WriteRegStr HKLM "${UNINSTALLDIR}" "URLInfoAbout" "${ABOUTURL}"
-	WriteRegStr HKLM "${UNINSTALLDIR}" "DisplayVersion" "${VERSIONMAJOR}.${VERSIONMINOR}.${VERSIONBUILD}"
+	WriteRegStr HKLM "${UNINSTALLDIR}" "DisplayVersion" "${VERSION}"
 	WriteRegDWORD HKLM "${UNINSTALLDIR}" "VersionMajor" ${VERSIONMAJOR}
 	WriteRegDWORD HKLM "${UNINSTALLDIR}" "VersionMinor" ${VERSIONMINOR}
 	
