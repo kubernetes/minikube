@@ -451,7 +451,7 @@ jobs:
       group: pr-${{ needs.start.outputs.pr_number }}-push-kicbase
       cancel-in-progress: true
     outputs:
-      digest: ${{ steps.publish.outputs.digest }}
+      kicbase_json: ${{ steps.publish.outputs.kicbase_json }}
     steps:
       - name: Download kicbase images
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -507,9 +507,14 @@ jobs:
             --metadata-file "$metadata_file" \
             "${image_refs[@]}"
 
-          # Return the digest from the published index descriptor.
+          # Generate one metadata record for the PR update and completion comment.
           digest=$(jq --exit-status --raw-output '."containerimage.descriptor".digest' "$metadata_file")
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          kicbase_json=$(jq --null-input --compact-output \
+            --arg version "$KIC_VERSION" \
+            --arg source "oci://$IMAGE_REF" \
+            --arg digest "$digest" \
+            '{version: $version, sources: [$source], digests: {index: $digest}}')
+          printf 'kicbase_json=%s\n' "$kicbase_json" >> "$GITHUB_OUTPUT"
 
   update:
     needs: [start, build, push]
@@ -570,16 +575,10 @@ jobs:
       - name: Update PR with new kicbase image
         if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
         env:
-          IMAGE_REF: ${{ needs.start.outputs.image_ref }}
-          KIC_VERSION: ${{ needs.start.outputs.kic_version }}
-          DIGEST: ${{ needs.push.outputs.digest }}
+          KICBASE_JSON: ${{ needs.push.outputs.kicbase_json }}
         run: |
-          jq --null-input \
-            --arg version "$KIC_VERSION" \
-            --arg source "oci://$IMAGE_REF" \
-            --arg digest "$DIGEST" \
-            '{version: $version, sources: [$source], digests: {index: $digest}}' \
-            > pkg/minikube/build/kicbase.json
+          # Write pretty-printed JSON and fail on empty input.
+          jq --exit-status . <<< "$KICBASE_JSON" > pkg/minikube/build/kicbase.json
 
       - name: Commit and push updated kicbase reference
         id: push
@@ -612,8 +611,6 @@ jobs:
     needs: [start, build, push, update]
     if: always() && needs.start.result == 'success'
     env:
-      IMAGE_REF: ${{ needs.start.outputs.image_ref }}
-      KIC_VERSION: ${{ needs.start.outputs.kic_version }}
       IMAGE_RESULT: ${{ needs.build.result == 'success' && needs.push.result || needs.build.result }}
       START_HEAD_SHA: ${{ needs.start.outputs.head_sha }}
       UPDATE_HEAD_SHA: ${{ needs.update.outputs.update_head_sha }}
@@ -732,14 +729,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ needs.start.outputs.pr_number }}
-          DIGEST: ${{ needs.push.outputs.digest }}
+          KICBASE_JSON: ${{ needs.push.outputs.kicbase_json }}
           STATUS_OWNED: ${{ steps.ownership.outputs.valid }}
         run: |
-          image_details="\`\`\`yaml
-          repository: ${IMAGE_REF}
-          version: ${KIC_VERSION}
-          digest: ${DIGEST}
+          image_details=""
+          if [ -n "$KICBASE_JSON" ]; then
+            formatted_yaml=$(yq --input-format=json --output-format=yaml '.' <<< "$KICBASE_JSON")
+            image_details="\`\`\`yaml
+          ${formatted_yaml}
           \`\`\`"
+          fi
 
           details=""
           if [ "${RUN_SUCCEEDED}" = true ]; then
@@ -765,18 +764,17 @@ jobs:
           ${image_details}"
 
             if [ "${STATUS_OWNED}" = true ]; then
+              formatted_json=$(jq . <<< "$KICBASE_JSON")
+              manual_command="cat > pkg/minikube/build/kicbase.json <<'EOF'
+          ${formatted_json}
+          EOF"
               details=$(cat <<EOF
           ${details}
 
           To update the PR, run this command, then commit and push the change:
 
           \`\`\`
-          jq --null-input \\
-            --arg version '${KIC_VERSION}' \\
-            --arg source 'oci://${IMAGE_REF}' \\
-            --arg digest '${DIGEST}' \\
-            '{version: \$version, sources: [\$source], digests: {index: \$digest}}' \\
-            > pkg/minikube/build/kicbase.json
+          ${manual_command}
           \`\`\`
           EOF
               )
