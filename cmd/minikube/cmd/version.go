@@ -28,6 +28,7 @@ import (
 	"k8s.io/klog/v2"
 	"k8s.io/minikube/cmd/minikube/cmd/flags"
 	"k8s.io/minikube/pkg/drivers/kic"
+	"k8s.io/minikube/pkg/minikube/download"
 	"k8s.io/minikube/pkg/minikube/exit"
 	"k8s.io/minikube/pkg/minikube/mustload"
 	"k8s.io/minikube/pkg/minikube/out"
@@ -47,6 +48,7 @@ type versionInfo struct {
 	Version    string
 	Commit     string
 	Kicbase    []string
+	ISO        *download.Artifact
 	Components map[string]string
 }
 
@@ -59,6 +61,9 @@ func (d versionInfo) values() map[string]interface{} {
 	}
 	if len(d.Kicbase) > 0 {
 		values["kicbase"] = d.Kicbase
+	}
+	if d.ISO != nil {
+		values["iso"] = d.ISO
 	}
 	for key, value := range d.Components {
 		values[key] = value
@@ -78,10 +83,12 @@ var versionCmd = &cobra.Command{
 		}
 
 		options := flags.CommandOptions()
+		iso := download.ISOArtifact()
 		info := versionInfo{
 			Version: version.GetVersion(),
 			Commit:  version.GetGitCommitID(),
 			Kicbase: kic.DefaultImages(),
+			ISO:     &iso,
 		}
 
 		if listComponentsVersions && !shortVersion {
@@ -141,6 +148,9 @@ func formatVersion(info versionInfo, output string, short bool) (string, error) 
 		}
 		if len(info.Kicbase) > 0 {
 			ordered = append(ordered, yaml.MapItem{Key: "kicbase", Value: info.Kicbase})
+		}
+		if info.ISO != nil {
+			ordered = append(ordered, yaml.MapItem{Key: "iso", Value: info.ISO})
 		}
 		for _, key := range slices.Sorted(maps.Keys(info.Components)) {
 			value := info.Components[key]
