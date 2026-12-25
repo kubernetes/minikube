@@ -146,6 +146,7 @@ GOTEST_FILES = $(shell find $(CMD_SOURCE_DIRS) -type f -name "*.go" | grep _test
 ADDON_FILES = $(shell find "deploy/addons" -type f | grep -v "\.go")
 TRANSLATION_FILES = $(shell find "translations" -type f | grep -v "\.go")
 ASSET_FILES = $(ADDON_FILES) $(TRANSLATION_FILES)
+BUILD_FILES = $(wildcard pkg/minikube/build/*.json)
 
 # autopush artefacts
 AUTOPUSH ?=
@@ -201,7 +202,7 @@ ifneq ($(TEST_FILES),)
 	INTEGRATION_TESTS_TO_RUN := $(addprefix ./test/integration/, $(TEST_HELPERS) $(TEST_FILES))
 endif
 
-out/minikube$(IS_EXE): $(SOURCE_FILES) $(ASSET_FILES) go.mod VERSION
+out/minikube$(IS_EXE): $(SOURCE_FILES) $(ASSET_FILES) $(BUILD_FILES) go.mod VERSION
 ifeq ($(MINIKUBE_BUILD_IN_DOCKER),y)
 	$(call DOCKER,$(BUILD_IMAGE),GOOS=$(GOOS) GOARCH=$(GOARCH) /usr/bin/make $@)
 else
@@ -238,7 +239,7 @@ minikube-windows-amd64.exe: out/minikube-windows-amd64.exe ## Build Minikube for
 
 eq = $(and $(findstring x$(1),x$(2)),$(findstring x$(2),x$(1)))
 
-out/minikube-%: $(SOURCE_FILES) $(ASSET_FILES) VERSION
+out/minikube-%: $(SOURCE_FILES) $(ASSET_FILES) $(BUILD_FILES) VERSION
 ifeq ($(MINIKUBE_BUILD_IN_DOCKER),y)
 	$(call DOCKER,$(BUILD_IMAGE),/usr/bin/make $@)
 else
