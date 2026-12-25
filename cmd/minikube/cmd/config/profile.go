@@ -34,6 +34,14 @@ var ProfileCmd = &cobra.Command{
 	Use:   "profile [MINIKUBE_PROFILE_NAME].  You can return to the default minikube profile by running `minikube profile default`",
 	Short: "Get or list the current profiles (clusters)",
 	Long:  "profile sets the current minikube profile, or gets the current profile if no arguments are provided.  This is used to run and manage multiple minikube instance.  You can return to the default minikube profile by running `minikube profile default`",
+	Example: `  # List available profiles
+  minikube profile list
+
+  # Switch to an existing profile (for example, dev-cluster)
+  minikube profile dev-cluster
+
+  # Show the current profile
+  minikube profile`,
 	Run: func(_ *cobra.Command, args []string) {
 		if len(args) == 0 {
 			profile := ClusterFlagValue()
