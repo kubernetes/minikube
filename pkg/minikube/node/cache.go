@@ -294,12 +294,15 @@ func imagesInConfigFile() ([]string, error) {
 }
 
 func updateKicImageRepo(imgName string, repo string) string {
-	imageName := strings.TrimPrefix(imgName, "gcr.io/")
+	// The bundled kicbase reference includes a registry. Replace it with the
+	// mirror prefix while keeping the repository path, tag, and digest.
+	_, imageName, ok := strings.Cut(imgName, "/")
+	if !ok {
+		imageName = imgName
+	}
 	if repo == constants.AliyunMirror {
-		// for aliyun registry must strip namespace from image name, e.g.
-		//   registry.cn-hangzhou.aliyuncs.com/google_containers/k8s-minikube/kicbase:v0.0.25 will not work
-		//   registry.cn-hangzhou.aliyuncs.com/google_containers/kicbase:v0.0.25 does work
-		imageName = strings.TrimPrefix(imageName, "k8s-minikube/")
+		// Aliyun publishes kicbase directly under google_containers.
+		imageName = path.Base(imageName)
 	}
 	return path.Join(repo, imageName)
 }
