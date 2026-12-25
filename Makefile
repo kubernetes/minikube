@@ -18,7 +18,6 @@ $(error Missing or empty VERSION file)
 endif
 
 KUBERNETES_VERSION ?= $(shell grep -E "DefaultKubernetesVersion =" pkg/minikube/constants/constants.go | cut -d \" -f2)
-KIC_VERSION ?= $(shell grep -E "Version =" pkg/drivers/kic/types.go | cut -d \" -f2)
 HUGO_VERSION ?= $(shell grep -E "HUGO_VERSION = \"" netlify.toml | cut -d \" -f2)
 HTMLTEST_VERSION ?= v0.17.0
 
@@ -151,8 +150,8 @@ ASSET_FILES = $(ADDON_FILES) $(TRANSLATION_FILES)
 # autopush artefacts
 AUTOPUSH ?=
 
-# version file json
-VERSION_JSON := "{\"iso_version\": \"$(ISO_VERSION)\", \"kicbase_version\": \"$(KIC_VERSION)\", \"minikube_version\": \"$(VERSION)\", \"commit\": \"$(COMMIT_NOQUOTES)\"}"
+# Version metadata shared by the ISO build and the kicbase workflow.
+VERSION_JSON := "{\"iso_version\": \"$(ISO_VERSION)\", \"minikube_version\": \"$(VERSION)\", \"commit\": \"$(COMMIT_NOQUOTES)\"}"
 
 # don't ask for user confirmation
 IN_CI := false
@@ -678,46 +677,11 @@ docker-multi-arch-build:
 	docker run --rm --privileged tonistiigi/binfmt:latest --install all
 
 KICBASE_ARCH ?= linux/amd64,linux/arm64,linux/s390x,linux/ppc64le
-KICBASE_IMAGE_GCR ?= $(REGISTRY)/kicbase:$(KIC_VERSION)
-KICBASE_IMAGE_HUB ?= kicbase/stable:$(KIC_VERSION)
-KICBASE_IMAGE_REGISTRIES ?= $(KICBASE_IMAGE_GCR) $(KICBASE_IMAGE_HUB)
 
 .PHONY: build-and-upload-cri-dockerd-binaries
 build-and-upload-cri-dockerd-binaries:
 	(cd hack/update/cri_dockerd_version && \
 	 ./build_and_upload_cri_dockerd_binaries.sh $(KICBASE_ARCH))
-
-.PHONY: local-kicbase
-local-kicbase: ## Builds the kicbase image and tags it local/kicbase:latest and local/kicbase:$(KIC_VERSION)-$(COMMIT_SHORT)
-	./hack/build_auto_pause.sh linux/$(GOARCH) $(CURDIR)/deploy/kicbase
-	docker build -t local/kicbase:$(KIC_VERSION) --build-arg VERSION_JSON=$(VERSION_JSON) --build-arg COMMIT_SHA=${VERSION}-$(COMMIT_NOQUOTES) --cache-from $(KICBASE_IMAGE_GCR) ./deploy/kicbase
-	docker tag local/kicbase:$(KIC_VERSION) local/kicbase:latest
-	docker tag local/kicbase:$(KIC_VERSION) local/kicbase:$(KIC_VERSION)-$(COMMIT_SHORT)
-
-
-.PHONY: local-kicbase-debug
-local-kicbase-debug: local-kicbase ## Builds a local kicbase image and switches source code to point to it
-	$(SED) 's|Version = .*|Version = \"$(KIC_VERSION)-$(COMMIT_SHORT)\"|;s|baseImageSHA = .*|baseImageSHA = \"\"|;s|gcrRepo = .*|gcrRepo = \"local/kicbase\"|;s|dockerhubRepo = .*|dockerhubRepo = \"local/kicbase\"|' pkg/drivers/kic/types.go
-
-.PHONY: build-kic-base-image
-build-kic-base-image: docker-multi-arch-build ## Build multi-arch local/kicbase:latest
-	./hack/build_auto_pause.sh $(KICBASE_ARCH) $(CURDIR)/deploy/kicbase
-	docker buildx build --platform $(KICBASE_ARCH) $(addprefix -t ,$(KICBASE_IMAGE_REGISTRIES)) --build-arg VERSION_JSON=$(VERSION_JSON) --build-arg COMMIT_SHA=${VERSION}-$(COMMIT_NOQUOTES) ./deploy/kicbase
-
-.PHONY: push-kic-base-image
-push-kic-base-image: docker-multi-arch-build ## Push multi-arch local/kicbase:latest to all remote registries
-ifdef AUTOPUSH
-	docker login gcr.io/k8s-minikube
-	docker login docker.pkg.github.com
-	docker login
-endif
-	$(foreach REG,$(KICBASE_IMAGE_REGISTRIES), \
-		@docker pull $(REG) && echo "Image already exist in registry" && exit 1 || echo "Image doesn't exist in registry";)
-ifndef CIBUILD
-	$(call user_confirm, 'Are you sure you want to push $(KICBASE_IMAGE_REGISTRIES) ?')
-endif
-	./hack/build_auto_pause.sh $(KICBASE_ARCH) $(CURDIR)/deploy/kicbase
-	docker buildx build --platform $(KICBASE_ARCH) $(addprefix -t ,$(KICBASE_IMAGE_REGISTRIES)) --push --build-arg VERSION_JSON=$(VERSION_JSON) --build-arg COMMIT_SHA=${VERSION}-$(COMMIT_NOQUOTES) ./deploy/kicbase
 
 # preload scripts been moved to https://github.com/kubernetes-sigs/minikube-preloads/tree/main/cmd/preload-generator 
 # in order to be able to publish them as github assets 

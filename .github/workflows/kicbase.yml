@@ -396,14 +396,13 @@ jobs:
         env:
           KIC_VERSION: ${{ needs.start.outputs.kic_version }}
         run: |
-          kic_vars=$(
-            make -s \
-              KIC_VERSION="${KIC_VERSION}" \
-              --eval='print-kic-vars: ; @echo "version_json=$(VERSION_JSON)"; echo "commit_sha=$(VERSION)-$(COMMIT_NOQUOTES)"' \
-              print-kic-vars
-          )
-          echo "${kic_vars}" >> "$GITHUB_OUTPUT"
-          echo "KIC vars: ${kic_vars}"
+          metadata=$(make -s --eval='print-version-json: ; @echo $(VERSION_JSON)' print-version-json)
+          version_json=$(jq --compact-output --arg version "$KIC_VERSION" '.kicbase_version = $version' <<< "$metadata")
+          commit_sha=$(jq --raw-output '.minikube_version + "-" + .commit' <<< "$metadata")
+          {
+            echo "version_json=$version_json"
+            echo "commit_sha=$commit_sha"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Build kicbase image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
