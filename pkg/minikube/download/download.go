@@ -36,8 +36,9 @@ import (
 
 var (
 	// DownloadMock is called instead of the download implementation if not nil.
-	DownloadMock func(src, dst string) error
-	checkCache   = os.Stat
+	DownloadMock    func(src, dst string) error
+	checkCache      = os.Stat
+	allowHTTPInTest bool
 
 	aliyunMirror = "kubernetes.oss-cn-hangzhou.aliyuncs.com"
 	downloadHost = "storage.googleapis.com"
@@ -104,7 +105,7 @@ func download(src, dst string, options ...getter.ClientOption) error {
 	}
 
 	// Politely prevent tests from shooting themselves in the foot
-	if withinUnitTest() {
+	if withinUnitTest() && !allowHTTPInTest {
 		return errors.New("unmocked download under test")
 	}
 
