@@ -20,6 +20,9 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -33,6 +36,7 @@ func TestDownload(t *testing.T) {
 	t.Run("BinaryDownloadPreventsMultipleDownload", testBinaryDownloadPreventsMultipleDownload)
 	t.Run("PreloadDownloadPreventsMultipleDownload", testPreloadDownloadPreventsMultipleDownload)
 	t.Run("ImageToCache", testImageToCache)
+	t.Run("ImageExistsInDaemon", testImageExistsInDaemon)
 	t.Run("PreloadNotExists", testPreloadNotExists)
 	t.Run("PreloadExistsCaching", testPreloadExistsCaching)
 	t.Run("PreloadWithCachedSizeZero", testPreloadWithCachedSizeZero)
@@ -184,6 +188,48 @@ func testImageToCache(t *testing.T) {
 
 	if downloadNum != 1 {
 		t.Errorf("Expected only 1 download attempt but got %v!", downloadNum)
+	}
+}
+
+func testImageExistsInDaemon(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake Docker CLI requires a POSIX shell")
+	}
+	// Only the reference present in the fake daemon resolves.
+	const docker = `#!/bin/sh
+case "$*" in
+  "image inspect "*" $LOCAL_REF") echo "$PLATFORM" ;;
+  *) exit 1 ;;
+esac
+`
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(docker), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+
+	const tag = "example.com/kicbase:v1"
+	digest := "@sha256:" + strings.Repeat("a", 64)
+	pinned, digestOnly := tag+digest, "example.com/kicbase"+digest
+	platform := "linux/" + runtime.GOARCH
+	for _, tc := range []struct {
+		name, ref, local, platform string
+		want                       bool
+	}{
+		{"pinned without local tag", pinned, pinned, platform, true},
+		{"digest only", digestOnly, digestOnly, platform, true},
+		{"tag only", tag, tag, platform, true},
+		{"missing digest with local tag", pinned, tag, platform, false},
+		{"wrong architecture", pinned, pinned, "linux/other", false},
+		{"wrong OS", pinned, pinned, "windows/" + runtime.GOARCH, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("LOCAL_REF", tc.local)
+			t.Setenv("PLATFORM", tc.platform)
+			if got := ImageExistsInDaemon(tc.ref); got != tc.want {
+				t.Errorf("ImageExistsInDaemon(%q) = %t, want %t", tc.ref, got, tc.want)
+			}
+		})
 	}
 }
 

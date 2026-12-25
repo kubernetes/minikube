@@ -23,13 +23,17 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	"k8s.io/minikube/pkg/drivers/kic"
 	"k8s.io/minikube/pkg/minikube/constants"
+	"k8s.io/minikube/pkg/minikube/detect"
+	"k8s.io/minikube/pkg/minikube/localpath"
 )
 
 // TestDockerFlags makes sure the --docker-env and --docker-opt parameters are respected
@@ -256,5 +260,74 @@ func TestDockerEnvContainerd(t *testing.T) {
 	}
 	if !strings.Contains(result.Output(), "local/minikube-dockerenv-containerd-test") {
 		t.Fatal("failed to detect image 'local/minikube-dockerenv-containerd-test' in output of docker image ls")
+	}
+}
+
+// TestDockerPinnedBaseImage removes the tag created by a cold start. Run it
+// alone on a disposable Docker daemon with the containerd image store.
+func TestDockerPinnedBaseImage(t *testing.T) {
+	if !DockerDriver() || os.Getenv("MINIKUBE_TEST_ISOLATED_DOCKER") != "1" {
+		t.Skip("requires --driver=docker and MINIKUBE_TEST_ISOLATED_DOCKER=1 on a dedicated worker")
+	}
+	home := t.TempDir()
+	t.Setenv(localpath.MinikubeHome, home)
+	t.Setenv("KUBECONFIG", filepath.Join(home, "kubeconfig"))
+	ctx, cancel := context.WithTimeout(t.Context(), Minutes(30))
+	defer cancel()
+	run := func(binary string, args ...string) string {
+		t.Helper()
+		rr, err := Run(t, exec.CommandContext(ctx, binary, args...))
+		if err != nil {
+			t.Fatalf("%s: %v", rr.Command(), err)
+		}
+		return strings.TrimSpace(rr.Stdout.String())
+	}
+	if run("docker", "image", "ls", "-aq") != "" {
+		t.Fatal("refusing to run with a non-empty Docker image store")
+	}
+
+	ref := kic.BaseImage
+	for _, arg := range StartArgs() {
+		if v, ok := strings.CutPrefix(arg, "--base-image="); ok {
+			ref = v
+		}
+	}
+	tag, digest, ok := strings.Cut(ref, "@")
+	if !ok {
+		t.Fatal("expected a digest-pinned base image")
+	}
+	tarball := filepath.Join(detect.KICCacheDir(), localpath.SanitizeCacheDir(filepath.Base(ref))+".tar")
+	profile := UniqueProfileName("pinned-base")
+	defer Cleanup(t, profile, cancel)
+	args := append([]string{"start", "-p", profile}, StartArgs()...)
+	run(Target(), args...)
+	run(Target(), "delete", "-p", profile)
+	if err := os.Remove(tarball); err != nil {
+		t.Fatal(err)
+	}
+	run("docker", "image", "rm", tag)
+
+	// Verify the fixture before the second start, then check that neither
+	// the tarball nor the tag was restored by the cache/load/pull path.
+	checkDigestOnly := func() {
+		t.Helper()
+		if _, err := os.Stat(tarball); !os.IsNotExist(err) {
+			t.Fatalf("expected %s to be absent, stat error: %v", tarball, err)
+		}
+		out, err := exec.CommandContext(ctx, "docker", "image", "inspect", tag).CombinedOutput()
+		if err == nil || !strings.Contains(string(out), "No such image") {
+			t.Fatalf("expected tag %s to be absent, got %s (error: %v)", tag, out, err)
+		}
+		platform := run("docker", "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", ref)
+		if platform != "linux/"+runtime.GOARCH {
+			t.Fatalf("unexpected platform for %s: %s", ref, platform)
+		}
+	}
+	checkDigestOnly()
+	run(Target(), args...)
+	checkDigestOnly()
+	image := run("docker", "container", "inspect", "--format", "{{.Config.Image}}", profile)
+	if !strings.HasSuffix(image, "@"+digest) {
+		t.Errorf("container uses %s, expected digest %s", image, digest)
 	}
 }
