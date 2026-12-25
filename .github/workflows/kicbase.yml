@@ -581,6 +581,13 @@ jobs:
             -e "s|dockerhubRepo = .*|dockerhubRepo = \"${IMAGE_REF}\"|" \
             pkg/drivers/kic/types.go
 
+          jq --null-input \
+            --arg version "$KIC_VERSION" \
+            --arg source "oci://$IMAGE_REF" \
+            --arg digest "$DIGEST" \
+            '{version: $version, sources: [$source], digests: {index: $digest}}' \
+            > pkg/minikube/build/kicbase.json
+
       - name: Commit and push updated kicbase reference
         id: push
         if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
@@ -768,7 +775,7 @@ jobs:
               details=$(cat <<EOF
           ${details}
 
-          To update the PR, run this command, then commit and push the change:
+          To update the PR, run these commands, then commit and push both files:
 
           \`\`\`
           sed -i \\
@@ -777,6 +784,13 @@ jobs:
             -e 's|gcrRepo = .*|gcrRepo = "${IMAGE_REF}"|' \\
             -e 's|dockerhubRepo = .*|dockerhubRepo = "${IMAGE_REF}"|' \\
             pkg/drivers/kic/types.go
+
+          jq --null-input \\
+            --arg version '${KIC_VERSION}' \\
+            --arg source 'oci://${IMAGE_REF}' \\
+            --arg digest '${DIGEST}' \\
+            '{version: \$version, sources: [\$source], digests: {index: \$digest}}' \\
+            > pkg/minikube/build/kicbase.json
           \`\`\`
           EOF
               )
