@@ -51,9 +51,33 @@ func TestReporter(t *testing.T) {
 	route: 10.96.0.0/12 -> 1.2.3.4
 	minikube: Running
 	services: [svc1, svc2]
+`,
+		},
+		{
+			name: "single error",
+			tunnelState: &Status{
+				TunnelID: ID{
+					Route:       unsafeParseRoute("1.2.3.4", "10.96.0.0/12"),
+					MachineName: "testmachine",
+					Pid:         1234,
+				},
+				MinikubeState: Running,
+				MinikubeError: nil,
+
+				RouteError: errors.New("route error"),
+
+				PatchedServices:           []string{"svc1", "svc2"},
+				LoadBalancerEmulatorError: nil,
+			},
+			expectedOutput: `Status:	
+	machine: testmachine
+	pid: 1234
+	route: 10.96.0.0/12 -> 1.2.3.4
+	minikube: Running
+	services: [svc1, svc2]
     errors: 
 		minikube: no errors
-		router: no errors
+		router: route error
 		loadbalancer emulator: no errors
 `,
 		},
@@ -105,13 +129,13 @@ Got:	  "%s"`, tc.name, tc.expectedOutput, out.output)
 	reporter := newReporter(out)
 	reporter.Report(testCases[0].tunnelState.Clone())
 	reporter.Report(testCases[0].tunnelState.Clone())
-	reporter.Report(testCases[1].tunnelState.Clone())
-	reporter.Report(testCases[1].tunnelState.Clone())
+	reporter.Report(testCases[2].tunnelState.Clone())
+	reporter.Report(testCases[2].tunnelState.Clone())
 	reporter.Report(testCases[0].tunnelState.Clone())
 
 	expectedOutput := fmt.Sprintf("%s%s%s",
 		testCases[0].expectedOutput,
-		testCases[1].expectedOutput,
+		testCases[2].expectedOutput,
 		testCases[0].expectedOutput)
 
 	if out.output != expectedOutput {

@@ -146,10 +146,6 @@ Services of type `LoadBalancer` can be exposed via the `minikube tunnel` command
     route: 10.96.0.0/12 -> 192.168.64.194
     minikube: Running
     services: [hello-minikube]
-        errors:
-      minikube: no errors
-      router: no errors
-      loadbalancer emulator: no errors
     ...
     ...
     ...
