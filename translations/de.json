@@ -819,7 +819,6 @@
 	"Unset variables instead of setting them": "Löschen Sie Variabeln (unset) anstatt diese zu setzen",
 	"Update Docker to the latest minor version, this version is unsupported": "Aktualisieren Sie Docker auf die aktuellste Minor-Version, diese Version wird nicht unterstützt",
 	"Update kubeconfig in case of an IP or port change": "Aktualisieren Sie die kubeconfig falls sich die IP oder der Port geändert haben",
-	"Update server returned an empty list": "Update server lieferte eine leere Liste zurück",
 	"Updating the running {{.driver_name}} \"{{.cluster}}\" {{.machine_type}} ...": "Aktualisiere den laufenden {{.driver_name}} \"{{.cluster}}\" {{.machine_type}} ...",
 	"Upgrade to QEMU v3.1.0+, run 'virt-host-validate', or ensure that you are not running in a nested VM environment.": "Aktualisieren Sie auf QEMU v3.1.0+, führen Sie 'virt-host-validate' aus oder stellen Sie sicher, dass Sie keine Nested VM Umgebung verwenden.",
 	"Usage": "Verwendung",
