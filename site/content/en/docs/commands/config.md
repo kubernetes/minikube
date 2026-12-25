@@ -43,6 +43,7 @@ Configurable fields:
  * MaxAuditEntries
  * dns-servers
  * mdns
+ * dns-search
 
 ```shell
 minikube config SUBCOMMAND [flags]

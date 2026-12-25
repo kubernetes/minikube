@@ -148,6 +148,7 @@ const (
 	vmnetOffloading         = "vmnet-offloading"
 	dnsServers              = config.DNSServers
 	mdns                    = config.MDNS
+	dnsSearch               = config.DNSSearch
 )
 
 var (
@@ -314,6 +315,7 @@ func initNetworkingFlags() {
 	// dns
 	startCmd.Flags().StringSlice(dnsServers, nil, "Static DNS server IP addresses for the VM (VM drivers only)")
 	startCmd.Flags().Bool(mdns, false, "Enable mDNS (.local address resolution) by configuring systemd-resolved inside the node (VM drivers only)")
+	startCmd.Flags().StringSlice(dnsSearch, nil, "DNS search domains for the nodes and their pods, replacing the default search domains of the nodes (VM, docker and podman drivers only)")
 
 	// socket vmnet
 	startCmd.Flags().String(socketVMnetClientPath, "", "Path to the socket vmnet client binary (QEMU driver only)")
@@ -646,6 +648,45 @@ func getMDNS(cmd *cobra.Command, driverName string) bool {
 	return enabled
 }
 
+// getDNSSearch returns the DNS search domains of a new cluster, from
+// --dns-search or the dns-search config value. It exits with a usage error if
+// a domain is not valid, or if --dns-search is given without a domain. The
+// none and ssh drivers use hosts that minikube does not manage, so the domains
+// are ignored there.
+func getDNSSearch(cmd *cobra.Command, driverName string) []string {
+	domains := viper.GetStringSlice(dnsSearch)
+	if len(domains) == 0 && !cmd.Flags().Changed(dnsSearch) {
+		return nil
+	}
+	valid, err := config.ValidateDNSSearch(domains)
+	if err != nil {
+		exit.Message(reason.Usage, "dns-search: {{.error}}", out.V{"error": err})
+	}
+	if driver.IsNone(driverName) || driver.IsSSH(driverName) {
+		if cmd.Flags().Changed(dnsSearch) {
+			out.WarningT("--dns-search flag is only valid with VM, docker and podman drivers, it will be ignored")
+		}
+		return nil
+	}
+	return valid
+}
+
+// warnDNSSearchOverlap warns if a DNS search domain is the cluster domain or
+// one of its subdomains, which pods already search.
+func warnDNSSearchOverlap(domains []string, clusterDomain string) {
+	cluster := config.DNSSearchKey(clusterDomain)
+	if cluster == "" {
+		return
+	}
+	for _, d := range domains {
+		name := config.DNSSearchKey(d)
+		if name == cluster || strings.HasSuffix(name, "."+cluster) {
+			out.WarningT("DNS search domain {{.domain}} overlaps with the cluster DNS domain {{.cluster_domain}}. Kubernetes already configures pods to search {{.cluster_domain}}, so this is likely unnecessary and may cause unexpected DNS behavior.",
+				out.V{"domain": d, "cluster_domain": clusterDomain})
+		}
+	}
+}
+
 // generateNewConfigFromFlags generate a config.ClusterConfig based on flags
 func generateNewConfigFromFlags(cmd *cobra.Command, k8sVersion string, crName string, drvName string, options *run.CommandOptions) config.ClusterConfig {
 	var cc config.ClusterConfig
@@ -749,6 +790,7 @@ func generateNewConfigFromFlags(cmd *cobra.Command, k8sVersion string, crName st
 		VmnetOffloading:    getVmnetOffloading(drvName),
 		DNSServers:         getDNSServers(cmd, drvName),
 		MDNS:               getMDNS(cmd, drvName),
+		DNSSearch:          getDNSSearch(cmd, drvName),
 	}
 	cc.VerifyComponents = interpretWaitFlag(*cmd)
 
@@ -793,6 +835,8 @@ func generateNewConfigFromFlags(cmd *cobra.Command, k8sVersion string, crName st
 			out.WarningT("For an improved experience it's recommended to use Docker Engine instead of Docker Desktop.\nDocker Engine installation instructions: https://docs.docker.com/engine/install/#server")
 		}
 	}
+
+	warnDNSSearchOverlap(cc.DNSSearch, cc.KubernetesConfig.DNSDomain)
 
 	return cc
 }
@@ -921,6 +965,10 @@ func updateExistingConfigFromFlags(cmd *cobra.Command, existing *config.ClusterC
 
 	if cmd.Flags().Changed(staticIP) && viper.GetString(staticIP) != existing.StaticIP {
 		out.WarningT("You cannot change the static IP of an existing minikube cluster. Please first delete the cluster.")
+	}
+
+	if cmd.Flags().Changed(dnsSearch) && !config.EqualDNSSearch(getDNSSearch(cmd, existing.Driver), existing.DNSSearch) {
+		out.WarningT("You cannot change the DNS search domains of an existing minikube cluster. Please first delete the cluster.")
 	}
 
 	updateBoolFromFlag(cmd, &cc.KeepContext, keepContext)

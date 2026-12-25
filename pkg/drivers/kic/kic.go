@@ -37,6 +37,7 @@ import (
 	"k8s.io/minikube/pkg/drivers/kic/oci"
 	"k8s.io/minikube/pkg/minikube/assets"
 	"k8s.io/minikube/pkg/minikube/command"
+	"k8s.io/minikube/pkg/minikube/config"
 	"k8s.io/minikube/pkg/minikube/constants"
 	"k8s.io/minikube/pkg/minikube/cruntime"
 	"k8s.io/minikube/pkg/minikube/download"
@@ -71,6 +72,19 @@ func NewDriver(c Config) *Driver {
 		OCIBinary:  c.OCIBinary,
 	}
 	return d
+}
+
+// DNSSearchEnvs returns the environment variables that set the DNS search
+// domains of a node container: its entrypoint writes them to the search line
+// of /etc/resolv.conf every time the container starts. It returns nil without
+// valid domains, because KIND_DNS_SEARCH set to an empty value removes the
+// search domains of the node.
+func DNSSearchEnvs(domains []string) map[string]string {
+	valid := config.StoredDNSSearch(domains)
+	if len(valid) == 0 {
+		return nil
+	}
+	return map[string]string{"KIND_DNS_SEARCH": strings.Join(valid, " ")}
 }
 
 // Create a host using the driver's config

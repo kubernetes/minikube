@@ -63,6 +63,8 @@ const (
 	DNSServers = "dns-servers"
 	// MDNS is the key for the mDNS parameter (boolean)
 	MDNS = "mdns"
+	// DNSSearch is the key for the DNS search domains of the cluster nodes
+	DNSSearch = "dns-search"
 )
 
 var (

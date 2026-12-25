@@ -18,6 +18,7 @@ package cmd
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -32,8 +33,10 @@ import (
 	"k8s.io/minikube/pkg/minikube/constants"
 	"k8s.io/minikube/pkg/minikube/cruntime"
 	"k8s.io/minikube/pkg/minikube/driver"
+	"k8s.io/minikube/pkg/minikube/out"
 	"k8s.io/minikube/pkg/minikube/proxy"
 	"k8s.io/minikube/pkg/minikube/run"
+	"k8s.io/minikube/pkg/minikube/tests"
 )
 
 func TestGetKubernetesVersion(t *testing.T) {
@@ -901,6 +904,34 @@ func TestGetContainerRuntime(t *testing.T) {
 			got := getContainerRuntime(test.old)
 			if got != test.want {
 				t.Errorf("getContainerRuntime() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestWarnDNSSearchOverlap(t *testing.T) {
+	defer out.SetErrFile(os.Stderr)
+
+	cases := []struct {
+		name          string
+		domains       []string
+		clusterDomain string
+		wantWarning   bool
+	}{
+		{name: "no overlap", domains: []string{"corp.example.com"}, clusterDomain: "cluster.local", wantWarning: false},
+		{name: "cluster domain", domains: []string{"cluster.local"}, clusterDomain: "cluster.local", wantWarning: true},
+		{name: "subdomain of the cluster domain", domains: []string{"svc.cluster.local"}, clusterDomain: "cluster.local", wantWarning: true},
+		{name: "trailing dot and upper case", domains: []string{"Cluster.Local."}, clusterDomain: "cluster.local", wantWarning: true},
+		{name: "suffix without a dot", domains: []string{"mycluster.local"}, clusterDomain: "cluster.local", wantWarning: false},
+		{name: "no cluster domain", domains: []string{"cluster.local"}, clusterDomain: "", wantWarning: false},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			f := tests.NewFakeFile()
+			out.SetErrFile(f)
+			warnDNSSearchOverlap(tt.domains, tt.clusterDomain)
+			if got := strings.Contains(f.String(), "overlaps with the cluster DNS domain"); got != tt.wantWarning {
+				t.Errorf("warnDNSSearchOverlap(%q, %q) warned = %v, want %v; output: %q", tt.domains, tt.clusterDomain, got, tt.wantWarning, f.String())
 			}
 		})
 	}
