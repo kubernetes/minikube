@@ -32,7 +32,6 @@ import (
 	"k8s.io/klog/v2"
 	"k8s.io/minikube/cmd/minikube/cmd/flags"
 	"k8s.io/minikube/pkg/drivers/common/vmnet"
-	"k8s.io/minikube/pkg/drivers/kic"
 	"k8s.io/minikube/pkg/drivers/kic/oci"
 	"k8s.io/minikube/pkg/minikube/bootstrapper/bsutil"
 	"k8s.io/minikube/pkg/minikube/bootstrapper/bsutil/kverify"
@@ -174,10 +173,9 @@ func initMinikubeFlags() {
 
 	// Use empty default to suppress the (default ...) value in help text. This
 	// avoids the need to generate the docs when updating the kicbase image.
-	// The default value is set with viper to keep the runtime behavior.
+	// KIC provisioning resolves the bundled default when needed.
 	// See https://github.com/kubernetes/minikube/issues/24111
 	startCmd.Flags().String(kicBaseImage, "", "The base image to use for docker/podman drivers. Intended for local development. See \"minikube version\" for the default images.")
-	viper.SetDefault(kicBaseImage, kic.BaseImage)
 
 	startCmd.Flags().Bool(keepContext, false, "This will keep the existing kubectl context and will create a minikube context.")
 	startCmd.Flags().Bool(embedCerts, false, "if true, will embed the certs in kubeconfig.")
@@ -857,7 +855,6 @@ func upgradeExistingConfig(cmd *cobra.Command, cc *config.ClusterConfig) {
 	}
 
 	if cc.KicBaseImage == "" {
-		// defaults to kic.BaseImage
 		cc.KicBaseImage = viper.GetString(kicBaseImage)
 		klog.Infof("config upgrade: KicBaseImage=%s", cc.KicBaseImage)
 	}
