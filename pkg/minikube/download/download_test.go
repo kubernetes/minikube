@@ -39,6 +39,23 @@ func TestDownload(t *testing.T) {
 	t.Run("DownloadPreloadWithoutChecksum", testDownloadPreloadWithoutChecksum)
 }
 
+func TestHasKicbaseRelease(t *testing.T) {
+	for _, tc := range []struct {
+		version string
+		want    bool
+	}{
+		{"v1.39.0", true},
+		{"v1.39.0-1797875850-24318", false},
+		{"v1.39.0-beta.0", false},
+		{"v1.39.0+build", false},
+		{"", false},
+	} {
+		if got := HasKicbaseRelease(tc.version); got != tc.want {
+			t.Errorf("HasKicbaseRelease(%q) = %t, want %t", tc.version, got, tc.want)
+		}
+	}
+}
+
 // Returns a mock function that sleeps before incrementing `downloadsCounter` and creates the requested file.
 func mockSleepDownload(downloadsCounter *int) func(src, dst string) error {
 	return func(src, dst string) error {
