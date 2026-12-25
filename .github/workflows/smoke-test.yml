@@ -12,6 +12,7 @@ on:
       - "!site/**"
       - "!**.md"
       - "!**.json"
+      - "pkg/minikube/build/*.json"
   pull_request:
     paths:
       - "go.mod"
@@ -23,6 +24,7 @@ on:
       - "!site/**"
       - "!**.md"
       - "!**.json"
+      - "pkg/minikube/build/*.json"
   workflow_dispatch:
 env:
   GOPROXY: https://proxy.golang.org
