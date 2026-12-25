@@ -23,6 +23,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,6 +37,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/tarball"
 	"github.com/hashicorp/go-getter"
 	"k8s.io/klog/v2"
+	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/detect"
 	"k8s.io/minikube/pkg/minikube/image"
 	"k8s.io/minikube/pkg/minikube/localpath"
@@ -227,11 +229,37 @@ func ImageToCache(img string) error {
 	}
 }
 
+// KicbaseArtifact returns the bundled kicbase download metadata for the current architecture.
+func KicbaseArtifact() (Artifact, error) {
+	artifact, err := build.Kicbase()
+	if err != nil {
+		return Artifact{}, err
+	}
+
+	sources := slices.Clone(artifact.Sources)
+	if HasKicbaseRelease(artifact.Version) {
+		sources = append(sources, kicbaseTarballURL(artifact.Version))
+	}
+	return Artifact{
+		Version: artifact.Version,
+		Sources: sources,
+		Digests: &Digests{
+			Index: artifact.Digests.Index,
+			Image: artifact.Digests.Images[runtime.GOARCH],
+		},
+	}, nil
+}
+
 // HasKicbaseRelease reports whether the version qualifies for a release
 // tarball download: it must be non-empty and have no suffix.
 // It does not check GitHub for the asset.
 func HasKicbaseRelease(kicBaseVersion string) bool {
 	return kicBaseVersion != "" && !strings.ContainsAny(kicBaseVersion, "-+")
+}
+
+func kicbaseTarballURL(kicBaseVersion string) string {
+	return fmt.Sprintf("https://github.com/kubernetes/minikube/releases/download/%s/kicbase-%s-%s.tar",
+		version.GetVersion(), kicBaseVersion, runtime.GOARCH)
 }
 
 // GHKicbaseTarballToCache try to download the tarball of kicbase from github release.
@@ -244,8 +272,6 @@ func GHKicbaseTarballToCache(kicBaseVersion string) (string, error) {
 	f := imagePathInCache(imageName)
 	fileLock := f + ".lock"
 
-	kicbaseArch := runtime.GOARCH
-
 	releaser, err := lockDownload(fileLock)
 	if err != nil {
 		return "", err
@@ -253,10 +279,8 @@ func GHKicbaseTarballToCache(kicBaseVersion string) (string, error) {
 	if releaser != nil {
 		defer releaser.Release()
 	}
-	downloadURL := fmt.Sprintf("https://github.com/kubernetes/minikube/releases/download/%s/kicbase-%s-%s.tar",
-		version.GetVersion(),
-		kicBaseVersion, kicbaseArch)
 
+	downloadURL := kicbaseTarballURL(kicBaseVersion)
 	// we don't want the tarball to be decompressed
 	// so we pass client options to suppress this behavior
 	if err := download(downloadURL, f, getter.WithDecompressors(map[string]getter.Decompressor{})); err != nil {

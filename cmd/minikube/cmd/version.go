@@ -27,7 +27,6 @@ import (
 	"gopkg.in/yaml.v2"
 	"k8s.io/klog/v2"
 	"k8s.io/minikube/cmd/minikube/cmd/flags"
-	"k8s.io/minikube/pkg/drivers/kic"
 	"k8s.io/minikube/pkg/minikube/download"
 	"k8s.io/minikube/pkg/minikube/exit"
 	"k8s.io/minikube/pkg/minikube/mustload"
@@ -47,19 +46,19 @@ var (
 type versionInfo struct {
 	Version    string
 	Commit     string
-	Kicbase    []string
+	Kicbase    *download.Artifact
 	ISO        *download.Artifact
 	Components map[string]string
 }
 
 // values returns the machine-readable version data. Values are interface{}
-// because the output will also include lists such as kicbase and iso images.
+// because the output includes both version strings and download artifacts.
 func (d versionInfo) values() map[string]interface{} {
 	values := map[string]interface{}{
 		"minikubeVersion": d.Version,
 		"commit":          d.Commit,
 	}
-	if len(d.Kicbase) > 0 {
+	if d.Kicbase != nil {
 		values["kicbase"] = d.Kicbase
 	}
 	if d.ISO != nil {
@@ -87,8 +86,15 @@ var versionCmd = &cobra.Command{
 		info := versionInfo{
 			Version: version.GetVersion(),
 			Commit:  version.GetGitCommitID(),
-			Kicbase: kic.DefaultImages(),
 			ISO:     &iso,
+		}
+		if !shortVersion {
+			artifact, err := download.KicbaseArtifact()
+			if err != nil {
+				klog.Warningf("Unable to load kicbase metadata: %v", err)
+			} else {
+				info.Kicbase = &artifact
+			}
 		}
 
 		if listComponentsVersions && !shortVersion {
@@ -146,7 +152,7 @@ func formatVersion(info versionInfo, output string, short bool) (string, error) 
 		if info.Commit != "" {
 			ordered = append(ordered, yaml.MapItem{Key: "commit", Value: info.Commit})
 		}
-		if len(info.Kicbase) > 0 {
+		if info.Kicbase != nil {
 			ordered = append(ordered, yaml.MapItem{Key: "kicbase", Value: info.Kicbase})
 		}
 		if info.ISO != nil {

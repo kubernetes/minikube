@@ -15,8 +15,13 @@ iso:
   - https://github.com/kubernetes/minikube/releases/download/v1.39.0/minikube-v1.39.0-amd64.iso
   - https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-v1.39.0-amd64.iso
 kicbase:
-- quay.io/minikube/kicbase:v1.39.0@sha256:4a1c825b61479e6c898851ea66f13c620aaeab6002746e95067fc2c4b38a0b24
-- docker.io/minikube/kicbase:v1.39.0@sha256:4a1c825b61479e6c898851ea66f13c620aaeab6002746e95067fc2c4b38a0b24
+  version: v1.39.0
+  sources:
+  - oci://quay.io/minikube/kicbase
+  - oci://docker.io/minikube/kicbase
+  - https://github.com/kubernetes/minikube/releases/download/v1.39.0/kicbase-v1.39.0-amd64.tar
+  digests:
+    index: sha256:4a1c825b61479e6c898851ea66f13c620aaeab6002746e95067fc2c4b38a0b24
 minikubeVersion: v1.39.0
 podman: podman version 3.4.7
 runc: runc version 1.5.3
