@@ -12,11 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Bump these on release - and please check ISO_VERSION for correctness.
-VERSION_MAJOR ?= 1
-VERSION_MINOR ?= 39
-VERSION_BUILD ?= 0
-VERSION ?= v$(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_BUILD)
+# Bump VERSION on release and check ISO_VERSION for correctness.
+VERSION ?= v1.39.0
 
 KUBERNETES_VERSION ?= $(shell grep -E "DefaultKubernetesVersion =" pkg/minikube/constants/constants.go | cut -d \" -f2)
 KIC_VERSION ?= $(shell grep -E "Version =" pkg/drivers/kic/types.go | cut -d \" -f2)
@@ -636,9 +633,7 @@ out/minikube-installer.exe: out/minikube-windows-amd64.exe
 	cp -r installers/windows/ out/windows_tmp
 	cp -r LICENSE out/windows_tmp/LICENSE
 	awk 'sub("$$", "\r")' out/windows_tmp/LICENSE > out/windows_tmp/LICENSE.txt
-	sed -E -i 's/--VERSION_MAJOR--/'$(VERSION_MAJOR)'/g' out/windows_tmp/minikube.nsi
-	sed -E -i 's/--VERSION_MINOR--/'$(VERSION_MINOR)'/g' out/windows_tmp/minikube.nsi
-	sed -E -i 's/--VERSION_BUILD--/'$(VERSION_BUILD)'/g' out/windows_tmp/minikube.nsi
+	sed -E -i 's/--VERSION--/'$(patsubst v%,%,$(VERSION))'/g' out/windows_tmp/minikube.nsi
 	sed -E -i 's/--INSTALL_SIZE--/'$(INSTALL_SIZE)'/g' out/windows_tmp/minikube.nsi
 	cp out/minikube-windows-amd64.exe out/windows_tmp/minikube.exe
 	makensis out/windows_tmp/minikube.nsi
