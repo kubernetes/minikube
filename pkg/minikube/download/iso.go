@@ -38,18 +38,6 @@ import (
 
 const fileScheme = "file"
 
-// DefaultISOURLs returns a list of ISO URL's to consult by default, in priority order
-func DefaultISOURLs() []string {
-	v := version.GetISOVersion()
-	isoBucket := "minikube-builds/iso/24243"
-
-	return []string{
-		fmt.Sprintf("https://storage.googleapis.com/%s/minikube-%s-%s.iso", isoBucket, v, runtime.GOARCH),
-		fmt.Sprintf("https://github.com/kubernetes/minikube/releases/download/%s/minikube-%s-%s.iso", v, v, runtime.GOARCH),
-		fmt.Sprintf("https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-%s-%s.iso", v, runtime.GOARCH),
-	}
-}
-
 // LocalISOResource returns a local file:// URI equivalent for a local or remote ISO path
 func LocalISOResource(isoURL string) string {
 	u, err := url.Parse(isoURL)
@@ -80,16 +68,61 @@ func localISOPath(u *url.URL) string {
 	return filepath.Join(detect.ISOCacheDir(), path.Base(u.Path))
 }
 
-// ISO downloads the ISO from the first URL that works and returns a local
-// file:// URL for it. A file:// URL is returned unchanged.
-func ISO(urls []string, skipChecksum bool) (string, error) {
+// Digests holds the digests of an artifact for the current architecture.
+type Digests struct {
+	// Index is the digest of the multi-platform OCI index.
+	Index string `json:"index,omitempty" yaml:"index,omitempty"`
+
+	// Image is the digest of the image for the current architecture.
+	Image string `json:"image,omitempty" yaml:"image,omitempty"`
+}
+
+// Artifact describes an artifact to download for the current architecture.
+type Artifact struct {
+	Version string   `json:"version,omitempty" yaml:"version,omitempty"`
+	Sources []string `json:"sources" yaml:"sources"`
+	Digests *Digests `json:"digests,omitempty" yaml:"digests,omitempty"`
+
+	// externalChecksum is true if the download is verified with the .sha256
+	// file next to it when there are no digests. Only built-in legacy
+	// sources use it.
+	externalChecksum bool
+}
+
+// isoTemplates are the built-in ISO URLs, with {version} and {arch}
+// placeholders.
+var isoTemplates = []string{
+	"https://storage.googleapis.com/minikube-builds/iso/24243/minikube-{version}-{arch}.iso",
+	"https://github.com/kubernetes/minikube/releases/download/{version}/minikube-{version}-{arch}.iso",
+	"https://kubernetes.oss-cn-hangzhou.aliyuncs.com/minikube/iso/minikube-{version}-{arch}.iso",
+}
+
+// ISOArtifact returns the built-in ISO sources for the current ISO version
+// and architecture.
+func ISOArtifact() Artifact {
+	replacer := strings.NewReplacer(
+		"{version}", version.GetISOVersion(),
+		"{arch}", runtime.GOARCH,
+	)
+
+	// There are no built-in digests yet, so use the .sha256 files.
+	iso := Artifact{Version: version.GetISOVersion(), externalChecksum: true}
+	for _, t := range isoTemplates {
+		iso.Sources = append(iso.Sources, replacer.Replace(t))
+	}
+	return iso
+}
+
+// ISO downloads the ISO from the first source in iso that works and returns
+// a local file:// URL for it. A file:// URL is returned unchanged.
+func ISO(iso Artifact) (string, error) {
 	errs := map[string]string{}
 
-	for _, u := range urls {
-		localURL, err := downloadISO(u, skipChecksum)
+	for _, s := range iso.Sources {
+		localURL, err := downloadISO(s, iso.Digests, iso.externalChecksum)
 		if err != nil {
-			klog.Errorf("Unable to download %s: %v", u, err)
-			errs[u] = err.Error()
+			klog.Errorf("Unable to download %s: %v", s, err)
+			errs[s] = err.Error()
 			continue
 		}
 		return localURL, nil
@@ -105,7 +138,9 @@ func ISO(urls []string, skipChecksum bool) (string, error) {
 }
 
 // downloadISO downloads an ISO URL and returns a local file:// URL for it.
-func downloadISO(isoURL string, skipChecksum bool) (string, error) {
+// The download is verified with the digest if there is one, or with the
+// .sha256 file if externalChecksum is true.
+func downloadISO(isoURL string, digests *Digests, externalChecksum bool) (string, error) {
 	u, err := url.Parse(isoURL)
 	if err != nil {
 		return "", fmt.Errorf("url.parse %q: %w", isoURL, err)
@@ -136,12 +171,15 @@ func downloadISO(isoURL string, skipChecksum bool) (string, error) {
 
 	out.Step(style.ISODownload, "Downloading VM boot image ...")
 
-	urlWithChecksum := isoURL + "?checksum=file:" + isoURL + ".sha256"
-	if skipChecksum {
-		urlWithChecksum = isoURL
+	src := isoURL
+	switch {
+	case digests != nil && digests.Image != "":
+		src += "?checksum=" + digests.Image
+	case externalChecksum:
+		src += "?checksum=file:" + isoURL + ".sha256"
 	}
 
-	if err := download(urlWithChecksum, dst); err != nil {
+	if err := download(src, dst); err != nil {
 		return "", err
 	}
 	return fileURI(dst), nil

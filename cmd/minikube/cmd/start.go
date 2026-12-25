@@ -57,6 +57,7 @@ import (
 	"k8s.io/minikube/pkg/minikube/bootstrapper/bsutil"
 	"k8s.io/minikube/pkg/minikube/bootstrapper/bsutil/kverify"
 	"k8s.io/minikube/pkg/minikube/bootstrapper/images"
+	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/command"
 	"k8s.io/minikube/pkg/minikube/config"
 	"k8s.io/minikube/pkg/minikube/constants"
@@ -65,7 +66,6 @@ import (
 	"k8s.io/minikube/pkg/minikube/download"
 	"k8s.io/minikube/pkg/minikube/driver"
 	"k8s.io/minikube/pkg/minikube/exit"
-	"k8s.io/minikube/pkg/minikube/firewall"
 	"k8s.io/minikube/pkg/minikube/kubeconfig"
 	"k8s.io/minikube/pkg/minikube/localpath"
 	"k8s.io/minikube/pkg/minikube/machine"
@@ -351,12 +351,6 @@ func provisionWithDriver(cmd *cobra.Command, ds registry.DriverState, existing *
 	}
 	klog.Infof("cluster config:\n%+v", cc)
 
-	if firewall.IsBootpdBlocked(cc) {
-		if err := firewall.UnblockBootpd(options); err != nil {
-			klog.Warningf("failed unblocking bootpd from firewall: %v", err)
-		}
-	}
-
 	if driver.IsVM(cc.Driver) && runtime.GOARCH == "arm64" && cc.KubernetesConfig.ContainerRuntime == "crio" {
 		exit.Message(reason.Unimplemented, "arm64 VM drivers do not currently support the crio container runtime. See https://github.com/kubernetes/minikube/issues/14146 for details.")
 	}
@@ -368,7 +362,11 @@ func provisionWithDriver(cmd *cobra.Command, ds registry.DriverState, existing *
 	}
 
 	if driver.IsVM(driverName) && !driver.IsSSH(driverName) {
-		urlString, err := download.ISO(viper.GetStringSlice(isoURL), cmd.Flags().Changed(isoURL))
+		iso, err := getISOArtifact()
+		if err != nil {
+			return node.Starter{}, err
+		}
+		urlString, err := download.ISO(iso)
 		if err != nil {
 			return node.Starter{}, fmt.Errorf("Failed to cache ISO: %w", err)
 		}
@@ -468,6 +466,43 @@ func imageMatchesBinaryVersion(imageVersion, binaryVersion string) bool {
 	binaryVersion, ok := mappedVersions[binaryVersion]
 
 	return ok && binaryVersion == imageVersion
+}
+
+// getISOArtifact returns the ISO sources from --iso-url, or the built-in
+// sources if --iso-url is not set.
+func getISOArtifact() (download.Artifact, error) {
+	urls := viper.GetStringSlice(isoURL)
+	if len(urls) == 0 {
+		return download.ISOArtifact(), nil
+	}
+
+	artifact := download.Artifact{}
+	for _, rawURL := range urls {
+		u, err := url.Parse(rawURL)
+		if err != nil {
+			return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: %w", rawURL, err)
+		}
+		switch u.Scheme {
+		case build.SchemeHTTPS, build.SchemeHTTP:
+			if u.Hostname() == "" {
+				return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: missing host", rawURL)
+			}
+		case build.SchemeFile:
+			isoPath, err := localpath.FromURL(u)
+			if err != nil {
+				return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: %w", rawURL, err)
+			}
+			f, err := os.Open(isoPath)
+			if err != nil {
+				return download.Artifact{}, fmt.Errorf("failed to open file for reading: %w", err)
+			}
+			f.Close()
+		default:
+			return download.Artifact{}, fmt.Errorf("unsupported ISO URL %q: scheme must be https, http or file", rawURL)
+		}
+		artifact.Sources = append(artifact.Sources, rawURL)
+	}
+	return artifact, nil
 }
 
 func startWithDriver(cmd *cobra.Command, starter node.Starter, existing *config.ClusterConfig, options *run.CommandOptions) (*kubeconfig.Settings, error) {

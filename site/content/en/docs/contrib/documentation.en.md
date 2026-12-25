@@ -61,10 +61,10 @@ For more information, please see [Hugo: Links and Cross References](https://gohu
 
 ## Pull Request Previews
 
-When reviewing documentation PR's, look for the test that says:
+When reviewing documentation PRs, look for the deployment
+preview check in the pull request's checks section.
 
-**✓ deploy/netlify** Deploy preview ready! *Details*
+Click the `Details` link to open the documentation preview,
+or copy the link address to share the preview.
 
-The `Details` link will point to a site preview URL in the form of:
-
-<https://deploy-preview-PR#--kubernetes-sigs-minikube.netlify.com>
+![Screenshot showing the deployment preview check and Details link](https://github.com/user-attachments/assets/2cb4b5c4-8dfa-4ba8-8e6e-db1e6f7c05bd)
