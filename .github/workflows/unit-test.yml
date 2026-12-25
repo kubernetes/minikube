@@ -8,6 +8,7 @@ on:
       - .gitattributes
       - go.mod
       - Makefile
+      - VERSION
       - '**/*.go'
       - '**/testdata/**/*.yaml'
       - '**/testdata/**/*.yml'
@@ -22,6 +23,7 @@ on:
       - .gitattributes
       - go.mod
       - Makefile
+      - VERSION
       - '**/*.go'
       - '**/testdata/**/*.yaml'
       - '**/testdata/**/*.yml'
