@@ -11,7 +11,7 @@ minikube quickly sets up a local Kubernetes cluster on macOS, Linux, and Windows
 
 ![Screenshot](/images/screenshot.png)
 
-🎉 Latest Release: v1.39.0 - Sep 02, 2026 ([changelog](https://github.com/kubernetes/minikube/blob/master/CHANGELOG.md))
+🎉 [Latest Release](https://github.com/kubernetes/minikube/releases/latest)
 
 ## Highlights
 

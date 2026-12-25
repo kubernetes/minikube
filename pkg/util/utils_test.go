@@ -32,20 +32,26 @@ func TestGetBinaryDownloadURL(t *testing.T) {
 	testData := []struct {
 		version     string
 		platform    string
+		arch        string
 		expectedURL string
 	}{
-		{"v0.0.1", "linux", "https://storage.googleapis.com/minikube/releases/v0.0.1/minikube-linux-amd64"},
-		{"v0.0.1", "darwin", "https://storage.googleapis.com/minikube/releases/v0.0.1/minikube-darwin-amd64"},
-		{"v0.0.1", "windows", "https://storage.googleapis.com/minikube/releases/v0.0.1/minikube-windows-amd64.exe"},
+		{"v0.0.1", "linux", "amd64", "https://github.com/kubernetes/minikube/releases/download/v0.0.1/minikube-linux-amd64"},
+		{"v0.0.1", "linux", "arm64", "https://github.com/kubernetes/minikube/releases/download/v0.0.1/minikube-linux-arm64"},
+		{"v0.0.1", "linux", "ppc64le", "https://github.com/kubernetes/minikube/releases/download/v0.0.1/minikube-linux-ppc64le"},
+		{"v0.0.1", "linux", "s390x", "https://github.com/kubernetes/minikube/releases/download/v0.0.1/minikube-linux-s390x"},
+		{"v0.0.1", "darwin", "amd64", "https://github.com/kubernetes/minikube/releases/download/v0.0.1/minikube-darwin-amd64"},
+		{"v0.0.1", "darwin", "arm64", "https://github.com/kubernetes/minikube/releases/download/v0.0.1/minikube-darwin-arm64"},
+		{"v0.0.1", "windows", "amd64", "https://github.com/kubernetes/minikube/releases/download/v0.0.1/minikube-windows-amd64.exe"},
 	}
 
 	for _, tt := range testData {
-		url := GetBinaryDownloadURL(tt.version, tt.platform, "amd64")
-		if url != tt.expectedURL {
-			t.Fatalf("Expected '%s' but got '%s'", tt.expectedURL, url)
-		}
+		t.Run(tt.platform+"-"+tt.arch, func(t *testing.T) {
+			url := GetBinaryDownloadURL(tt.version, tt.platform, tt.arch)
+			if url != tt.expectedURL {
+				t.Errorf("GetBinaryDownloadURL(%q, %q, %q) = %q, want %q", tt.version, tt.platform, tt.arch, url, tt.expectedURL)
+			}
+		})
 	}
-
 }
 
 func TestCalculateSizeInMB(t *testing.T) {
