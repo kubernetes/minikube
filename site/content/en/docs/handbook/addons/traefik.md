@@ -74,7 +74,7 @@ The service exposes three endpoints:
 2. **web/80**: The entrypoint for standard HTTP traffic.
 3. **websecure/443**: The entrypoint for secure HTTPS traffic.
 
-> **Note:** You do not need to use the `web/80` and `websecure/443` URLs returned by this command. Traefik binds directly to the node's ports 80 and 443 via `hostPort`, you can access your applications directly using the minikube IP (e.g. `http://$(minikube ip)`).
+> **Note:** For application traffic on ports 80 and 443, see [Step 3](#step-3-test-the-ingress) to choose the address for your driver.
 
 To print only the dashboard URL directly, you can run:
 
@@ -200,14 +200,40 @@ ingress.networking.k8s.io/app created
 
 ### Step 3: Test the Ingress
 
-Since Traefik is configured to bind to the node's network interface via `hostPort` on ports 80/443, you can access the application directly using the minikube IP.
+Choose the address for your driver, then run the tests below in the same terminal where you set `TRAEFIK_IP`.
+
+#### VM drivers
+
+Traefik listens on ports 80 and 443 on the node via `hostPort`. If your host can reach the node directly, as with vfkit or krunkit on macOS, use the minikube IP:
+
+```shell
+TRAEFIK_IP=$(minikube ip)
+```
+
+#### Docker and Podman on macOS
+
+On macOS, Docker and Podman run the node inside a VM. If your Mac cannot reach the node IP, start a tunnel in a separate terminal and leave it running:
+
+```shell
+minikube tunnel --bind-address=127.0.0.1
+```
+
+{{% alert title="Warning" color="warning" %}}
+The tunnel uses `sudo` to forward ports 80 and 443. It also exposes other `LoadBalancer` services in the cluster. Binding to `127.0.0.1` limits access to your Mac.
+{{% /alert %}}
+
+Back in your original terminal, use the loopback address:
+
+```shell
+TRAEFIK_IP=127.0.0.1
+```
 
 #### Host-based routing
 
 To test host-based routing, send an HTTP request with the `Host` header set to `traefik.example`:
 
 ```shell
-curl -H "Host: traefik.example" http://$(minikube ip)
+curl -H "Host: traefik.example" "http://$TRAEFIK_IP"
 ```
 
 Example output:
@@ -233,7 +259,7 @@ X-Real-Ip: 192.168.64.1
 To test path-based routing, send an HTTP request with the `/app` path:
 
 ```shell
-curl http://$(minikube ip)/app
+curl "http://$TRAEFIK_IP/app"
 ```
 
 Example output:
@@ -259,7 +285,7 @@ X-Real-Ip: 192.168.64.1
 To test accessing the application securely over HTTPS (which uses Traefik's default self-signed certificate), send a host-based HTTPS request:
 
 ```shell
-curl --insecure -H "Host: traefik.example" https://$(minikube ip)
+curl --insecure -H "Host: traefik.example" "https://$TRAEFIK_IP"
 ```
 
 Example output:
@@ -282,8 +308,7 @@ X-Real-Ip: 192.168.64.1
 
 #### Accessing HTTPS in a browser
 
-When visiting `https://$(minikube ip)/app` in a browser, you will encounter a certificate warning (such as "Your connection is not private") because the default certificate is self-signed. You can safely bypass this warning in local development:
-* **Bypass the warning**: Click **Advanced** and select **Proceed to <IP> (unsafe)**.
+Open `https://<TRAEFIK_IP>/app` in a browser, replacing `<TRAEFIK_IP>` with the address you chose above. For example, with the tunnel running, open `https://127.0.0.1/app`. The browser displays a warning because the default certificate is self-signed. To use a trusted certificate, follow [Step 5](#step-5-configuring-custom-tls-certificates-optional).
 
 ### Step 4: Inspecting the Traefik Dashboard
 
@@ -363,14 +388,16 @@ By default, Traefik uses a self-signed certificate which causes browsers to show
    ingress.networking.k8s.io/app patched
    ```
 
-5. **Configure DNS**: Map the hostname to your minikube IP in `/etc/hosts`:
+5. **Configure DNS**: In `/etc/hosts`, map the hostname to the address you chose in Step 3:
    ```shell
-   echo "$(minikube ip) traefik.example" | sudo tee -a /etc/hosts
+   echo "$TRAEFIK_IP traefik.example" | sudo tee -a /etc/hosts
    ```
 
 You can now visit `https://traefik.example` directly in your browser with a fully trusted connection.
 
 ### Step 6: Cleaning up
+
+If you started `minikube tunnel`, press Ctrl+C in its terminal to stop it. If you added an entry for `traefik.example` to `/etc/hosts`, remove it.
 
 Remove the example application by deleting the namespace:
 
