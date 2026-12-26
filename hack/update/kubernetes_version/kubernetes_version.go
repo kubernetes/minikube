@@ -19,12 +19,14 @@ package main
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"golang.org/x/mod/semver"
 	"k8s.io/klog/v2"
 
 	"k8s.io/minikube/hack/update"
+	"k8s.io/minikube/hack/update/kubernetes_version/versions"
 
 	"k8s.io/minikube/pkg/minikube/constants"
 )
@@ -40,6 +42,7 @@ var (
 			Replace: map[string]string{
 				`DefaultKubernetesVersion = ".*`: `DefaultKubernetesVersion = "{{.StableVersion}}"`,
 				`NewestKubernetesVersion = ".*`:  `NewestKubernetesVersion = "{{.LatestVersion}}"`,
+				`OldestKubernetesVersion = ".*`:  `OldestKubernetesVersion = "{{.OldestVersion}}"`,
 			},
 		},
 		"site/content/en/docs/commands/start.md": {
@@ -55,6 +58,7 @@ var (
 type Data struct {
 	StableVersion   string
 	LatestVersion   string
+	OldestVersion   string
 	LatestVersionMM string // LatestVersion in <major>.<minor> format
 	// for testdata: if StableVersion greater than 'LatestVersionMM.0' exists, LatestVersionP0 is 'LatestVersionMM.0', otherwise LatestVersionP0 is LatestVersion.
 	LatestVersionP0  string
@@ -72,7 +76,17 @@ func main() {
 	if err != nil || !semver.IsValid(stable) || !semver.IsValid(latest) || !semver.IsValid(latestMM) || !semver.IsValid(latestP0) {
 		klog.Fatalf("Unable to get Kubernetes versions: %v", err)
 	}
-	data := Data{StableVersion: stable, LatestVersion: latest, LatestVersionMM: latestMM, LatestVersionP0: latestP0}
+	oldest, err := versions.OldestSupportedVersion(stable)
+	if err != nil {
+		klog.Fatalf("Unable to calculate oldest supported Kubernetes version: %v", err)
+	}
+	data := Data{
+		StableVersion:   stable,
+		LatestVersion:   latest,
+		OldestVersion:   oldest,
+		LatestVersionMM: latestMM,
+		LatestVersionP0: latestP0,
+	}
 
 	addTestDataItemsToSchema(latestMM, "{{.LatestVersionMM}}", "{{.LatestVersionP0}}")
 	updateCurrentTestDataFiles(latestMM, &data)
@@ -82,6 +96,15 @@ func main() {
 
 	if err := update.Apply(schema, data); err != nil {
 		klog.Fatalf("unable to apply update: %v", err)
+	}
+
+	testdataDir := filepath.Join(update.FSRoot, "pkg/minikube/bootstrapper/bsutil/testdata")
+	pruned, err := versions.PruneOldTestData(testdataDir, data.OldestVersion)
+	for _, dir := range pruned {
+		klog.Infof("Pruned old testdata directory: %s", dir)
+	}
+	if err != nil {
+		klog.Fatalf("unable to prune old testdata: %v", err)
 	}
 }
 
