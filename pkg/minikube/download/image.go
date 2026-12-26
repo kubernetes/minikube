@@ -257,13 +257,16 @@ func kicbaseTarballURL(kicBaseVersion string) string {
 		version.GetVersion(), kicBaseVersion, runtime.GOARCH)
 }
 
-// GHKicbaseTarballToCache try to download the tarball of kicbase from github release.
-// This is the last resort, in case of all docker registry is not available.
-func GHKicbaseTarballToCache(kicBaseVersion string) (string, error) {
-	if !HasKicbaseRelease(kicBaseVersion) {
-		return "", fmt.Errorf("no GitHub release fallback for kicbase %q", kicBaseVersion)
+// GHKicbaseTarballToCache downloads a release tarball as a last resort and returns
+// its tagged image reference. The caller supplies a validated kicbase artifact.
+// The release tarball must contain the image tagged with the artifact's primary
+// OCI repository and version.
+func GHKicbaseTarballToCache(artifact build.Artifact) (string, error) {
+	if !HasKicbaseRelease(artifact.Version) {
+		return "", fmt.Errorf("no GitHub release fallback for kicbase %q", artifact.Version)
 	}
-	imageName := fmt.Sprintf("kicbase/stable:%s", kicBaseVersion)
+	_, repository, _ := strings.Cut(artifact.Sources[0], "://")
+	imageName := repository + ":" + artifact.Version
 	f := imagePathInCache(imageName)
 	fileLock := f + ".lock"
 
@@ -275,14 +278,13 @@ func GHKicbaseTarballToCache(kicBaseVersion string) (string, error) {
 		defer releaser.Release()
 	}
 
-	downloadURL := kicbaseTarballURL(kicBaseVersion)
+	downloadURL := kicbaseTarballURL(artifact.Version)
 	// we don't want the tarball to be decompressed
 	// so we pass client options to suppress this behavior
 	if err := download(downloadURL, f, getter.WithDecompressors(map[string]getter.Decompressor{})); err != nil {
 		return "", err
 	}
-	return downloadURL, nil
-
+	return imageName, nil
 }
 
 func parseImage(img string) (*name.Tag, name.Reference, error) {

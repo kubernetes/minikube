@@ -193,9 +193,8 @@ func beginDownloadKicBaseImage(g *errgroup.Group, cc *config.ClusterConfig, down
 			}
 			klog.Infof("failed to download %s, will try fallback image if available: %v", img, err)
 		}
-		kicbaseVersion := artifact.Version
-		if !download.HasKicbaseRelease(kicbaseVersion) {
-			return fmt.Errorf("failed to download kicbase %s from any configured registry", kicbaseVersion)
+		if !download.HasKicbaseRelease(artifact.Version) {
+			return fmt.Errorf("failed to download kicbase %s from any configured registry", artifact.Version)
 		}
 
 		// if we reach here, that means the user cannot have access to any docker registry
@@ -213,7 +212,7 @@ func beginDownloadKicBaseImage(g *errgroup.Group, cc *config.ClusterConfig, down
 		}
 		out.Ln("")
 
-		_, err = download.GHKicbaseTarballToCache(kicbaseVersion)
+		tarballImage, err := download.GHKicbaseTarballToCache(artifact)
 		if err != nil {
 			klog.Infof("failed to download kicbase from github")
 			return errors.New("failed to download kic base image or any fallback image")
@@ -221,7 +220,7 @@ func beginDownloadKicBaseImage(g *errgroup.Group, cc *config.ClusterConfig, down
 
 		klog.Infof("successfully downloaded kicbase as fall back image from github")
 		if !downloadOnly && driver.IsDocker(cc.Driver) {
-			if finalImg, err = download.CacheToDaemon(fmt.Sprintf("kicbase/stable:%s", kicbaseVersion)); err == nil {
+			if finalImg, err = download.CacheToDaemon(tarballImage); err == nil {
 				klog.Infof("successfully loaded and using kicbase from tarball on github")
 			} else {
 				return fmt.Errorf("failed to load kic base image into docker: %v", err)

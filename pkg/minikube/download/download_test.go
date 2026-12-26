@@ -20,6 +20,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"testing"
@@ -29,6 +30,7 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/constants"
+	"k8s.io/minikube/pkg/minikube/detect"
 	"k8s.io/minikube/pkg/minikube/localpath"
 )
 
@@ -105,6 +107,52 @@ func TestKicbaseArtifact(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGHKicbaseTarballToCache(t *testing.T) {
+	const index = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	t.Run("release", func(t *testing.T) {
+		setupTestMiniHome(t)
+		var cachePath string
+		DownloadMock = func(_, dst string) error {
+			cachePath = dst
+			return nil
+		}
+		artifact := build.Artifact{
+			Version: "v1.40.0",
+			Sources: []string{
+				"oci://quay.io/minikube/kicbase",
+				"oci://docker.io/minikube/kicbase",
+			},
+			Digests: build.Digests{Index: index},
+		}
+		got, err := GHKicbaseTarballToCache(artifact)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := "quay.io/minikube/kicbase:v1.40.0"; got != want {
+			t.Errorf("image reference = %q, want %q", got, want)
+		}
+		if want := filepath.Join(detect.KICCacheDir(), "kicbase_v1.40.0.tar"); cachePath != want {
+			t.Errorf("download destination = %q, want %q", cachePath, want)
+		}
+	})
+
+	t.Run("build", func(t *testing.T) {
+		setupTestMiniHome(t)
+		DownloadMock = func(_, _ string) error {
+			t.Fatal("attempted to download a tarball for a build version")
+			return nil
+		}
+		artifact := build.Artifact{
+			Version: "v1.40.0-1797875850-24339",
+			Sources: []string{"oci://quay.io/minikube/build/kicbase"},
+			Digests: build.Digests{Index: index},
+		}
+		if _, err := GHKicbaseTarballToCache(artifact); err == nil {
+			t.Error("accepted a build version")
+		}
+	})
 }
 
 func TestHasKicbaseRelease(t *testing.T) {
