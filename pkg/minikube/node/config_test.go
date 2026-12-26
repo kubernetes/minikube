@@ -33,7 +33,7 @@ func TestShowVersionInfoMasksProxyPasswords(t *testing.T) {
 		t.Fatalf("cruntime.New: %v", err)
 	}
 	oldOpt, oldEnv := config.DockerOpt, config.DockerEnv
-	defer func() { config.DockerOpt, config.DockerEnv = oldOpt, oldEnv }()
+	t.Cleanup(func() { config.DockerOpt, config.DockerEnv = oldOpt, oldEnv })
 	config.DockerOpt = []string{"HTTP_PROXY=http://jdoe:secret@proxy.example.com:3128"}
 	config.DockerEnv = []string{"HTTPS_PROXY=http://jdoe:secret@proxy.example.com:3128"}
 
@@ -42,6 +42,6 @@ func TestShowVersionInfoMasksProxyPasswords(t *testing.T) {
 	showVersionInfo("v1.38.0", cr)
 
 	if got := f.String(); strings.Contains(got, "secret") || strings.Count(got, "jdoe:*****@") != 2 {
-		t.Errorf("proxy passwords are not masked in:\n%s", got)
+		t.Fatalf("proxy passwords are not masked in:\n%s", got)
 	}
 }
