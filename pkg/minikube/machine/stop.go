@@ -37,13 +37,28 @@ import (
 func StopHost(api libmachine.API, machineName string) error {
 	register.Reg.SetStep(register.Stopping)
 	klog.Infof("StopHost: %v", machineName)
+	releaser, err := acquireMachineLifecycleLock(machineName)
+	if err != nil {
+		return fmt.Errorf("stop lock: %w", err)
+	}
+	defer releaser.Release()
 	h, err := api.Load(machineName)
 	if err != nil {
 		return fmt.Errorf("load: %w", err)
 	}
 
 	out.Step(style.Stopping, `Stopping node "{{.name}}"  ...`, out.V{"name": machineName})
-	return stop(h)
+	return stopHostLocked(h)
+}
+
+// stopHostLocked stops the host while the machine lock is held.
+func stopHostLocked(h *host.Host) error {
+	err := stop(h)
+	// A failed stop can still have changed the host state or released its port.
+	if invalidationErr := invalidateSSHConfig(h.Name); invalidationErr != nil {
+		out.WarningT("Unable to remove stale SSH config for {{.node}}: {{.error}}", out.V{"node": h.Name, "error": invalidationErr})
+	}
+	return err
 }
 
 // stop forcibly stops a host without needing to load
