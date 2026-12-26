@@ -370,6 +370,10 @@ func TestMaskProxyPasswordWithKey(t *testing.T) {
 			output: "HTTP_PROXY=http://k@r3n!:*****@minikube.sigs.k8s.io",
 		},
 		{
+			input:  "http_proxy=http://jdoe:pass=word==@minikube.sigs.k8s.io:8080",
+			output: "HTTP_PROXY=http://jdoe:*****@minikube.sigs.k8s.io:8080",
+		},
+		{
 			input:  "https_proxy=https://fr@ank5t3in:an0th3erF@akeP@55word@minikube.sigs.k8s.io",
 			output: "HTTPS_PROXY=https://fr@ank5t3in:*****@minikube.sigs.k8s.io",
 		},
