@@ -27,6 +27,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -57,7 +58,6 @@ import (
 	"k8s.io/minikube/pkg/minikube/bootstrapper/bsutil"
 	"k8s.io/minikube/pkg/minikube/bootstrapper/bsutil/kverify"
 	"k8s.io/minikube/pkg/minikube/bootstrapper/images"
-	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/command"
 	"k8s.io/minikube/pkg/minikube/config"
 	"k8s.io/minikube/pkg/minikube/constants"
@@ -483,14 +483,17 @@ func getISOArtifact() (download.Artifact, error) {
 			return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: %w", rawURL, err)
 		}
 		switch u.Scheme {
-		case build.SchemeHTTPS, build.SchemeHTTP:
+		case "https", "http":
 			if u.Hostname() == "" {
 				return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: missing host", rawURL)
 			}
-		case build.SchemeFile:
+		case "file":
 			isoPath, err := localpath.FromURL(u)
 			if err != nil {
 				return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: %w", rawURL, err)
+			}
+			if !filepath.IsAbs(isoPath) {
+				return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: expected an absolute path", rawURL)
 			}
 			f, err := os.Open(isoPath)
 			if err != nil {

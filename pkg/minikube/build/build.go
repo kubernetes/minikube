@@ -19,7 +19,6 @@ package build
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -28,31 +27,53 @@ import (
 	"github.com/distribution/reference"
 )
 
-// Scheme names how a source is fetched. It is the scheme of the source URL.
-const (
-	SchemeOCI   = "oci"
-	SchemeHTTPS = "https"
-	SchemeHTTP  = "http"
-	SchemeFile  = "file"
-)
-
-// Schemes lists the supported source URL schemes.
-var Schemes = []string{SchemeOCI, SchemeHTTPS, SchemeHTTP, SchemeFile}
-
 // Artifact describes a build or release artifact.
 type Artifact struct {
 	// Version is the semantic version of the build or release, optionally prefixed with v.
 	Version string `json:"version,omitempty" yaml:"version,omitempty"`
 
 	// Sources lists the download locations in the order they should be tried.
-	// Each source is a URL. An OCI source names a repository in
-	// registry/namespace/image form, without a tag or digest, like
-	// oci://quay.io/minikube/iso. Other sources name the file to download.
+	// Each source is an OCI URL naming a repository in registry/namespace/image
+	// form, without a tag or digest, like oci://quay.io/minikube/iso.
 	Sources []string `json:"sources" yaml:"sources"`
 
-	// Digests contains the expected digests shared by the sources. A nil
-	// value means the record does not pin the artifact.
-	Digests *Digests `json:"digests,omitempty" yaml:"digests,omitempty"`
+	// Digests contains the expected digests shared by the sources.
+	Digests Digests `json:"digests" yaml:"digests"`
+}
+
+// Digests contains pins shared by the sources in a record.
+type Digests struct {
+	// Index is the digest of the multi-platform OCI index shared by the
+	// registry sources.
+	Index string `json:"index,omitempty" yaml:"index,omitempty"`
+
+	// Images maps each architecture to the digest of the artifact blob referenced
+	// by its OCI platform manifest. Any fallback download must serve the same bytes.
+	Images map[string]string `json:"images,omitempty" yaml:"images,omitempty"`
+}
+
+// ParseArtifact decodes and validates a JSON artifact record.
+func ParseArtifact(data []byte) (Artifact, error) {
+	var artifact Artifact
+	if err := json.Unmarshal(data, &artifact); err != nil {
+		return Artifact{}, fmt.Errorf("decode artifact: %w", err)
+	}
+	if err := validateArtifact(artifact); err != nil {
+		return Artifact{}, fmt.Errorf("validate artifact: %w", err)
+	}
+	return artifact, nil
+}
+
+func validateArtifact(artifact Artifact) error {
+	if _, err := semver.Parse(strings.TrimPrefix(artifact.Version, "v")); err != nil {
+		return fmt.Errorf("invalid semantic version %q: %w", artifact.Version, err)
+	}
+	for i, source := range artifact.Sources {
+		if err := validateSource(source); err != nil {
+			return fmt.Errorf("sources[%d]: %w", i, err)
+		}
+	}
+	return nil
 }
 
 // validateSource checks that source is a valid URL for its scheme.
@@ -62,7 +83,7 @@ func validateSource(source string) error {
 		return fmt.Errorf("invalid source URL: %w", err)
 	}
 	switch u.Scheme {
-	case SchemeOCI:
+	case "oci":
 		if u.RawQuery != "" || u.Fragment != "" || u.User != nil {
 			return fmt.Errorf("OCI source %q must be a plain repository", source)
 		}
@@ -80,50 +101,8 @@ func validateSource(source string) error {
 		if !strings.Contains(reference.Path(repo), "/") {
 			return fmt.Errorf("OCI repository %q must include a namespace and image name", name)
 		}
-	case SchemeHTTPS, SchemeHTTP:
-		if u.Hostname() == "" {
-			return fmt.Errorf("%s source URL requires a host", u.Scheme)
-		}
-	case SchemeFile:
-		if !strings.HasPrefix(u.Path, "/") {
-			return errors.New("file source URL requires an absolute path")
-		}
 	default:
-		return fmt.Errorf("unsupported source scheme %q, want one of %s", u.Scheme, strings.Join(Schemes, ", "))
-	}
-	return nil
-}
-
-// Digests contains pins shared by the sources in a record.
-type Digests struct {
-	// Index is the digest of the multi-platform OCI index shared by the
-	// registry sources.
-	Index string `json:"index,omitempty" yaml:"index,omitempty"`
-
-	// Images maps each architecture to the digest of the artifact blob referenced
-	// by its OCI platform manifest. An HTTP(S) mirror must serve the same bytes.
-	Images map[string]string `json:"images,omitempty" yaml:"images,omitempty"`
-}
-
-func parseArtifact(filename string, data []byte) (Artifact, error) {
-	var artifact Artifact
-	if err := json.Unmarshal(data, &artifact); err != nil {
-		return Artifact{}, fmt.Errorf("decode %s: %w", filename, err)
-	}
-	if err := validateArtifact(artifact); err != nil {
-		return Artifact{}, fmt.Errorf("validate %s: %w", filename, err)
-	}
-	return artifact, nil
-}
-
-func validateArtifact(artifact Artifact) error {
-	if _, err := semver.Parse(strings.TrimPrefix(artifact.Version, "v")); err != nil {
-		return fmt.Errorf("invalid semantic version %q: %w", artifact.Version, err)
-	}
-	for i, source := range artifact.Sources {
-		if err := validateSource(source); err != nil {
-			return fmt.Errorf("sources[%d]: %w", i, err)
-		}
+		return fmt.Errorf("unsupported source scheme %q", u.Scheme)
 	}
 	return nil
 }
