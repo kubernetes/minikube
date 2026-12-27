@@ -23,6 +23,8 @@ import (
 	"path"
 
 	"k8s.io/minikube/pkg/minikube/assets"
+	minikubehttps "k8s.io/minikube/pkg/minikube/certs/https"
+	"k8s.io/minikube/pkg/minikube/config"
 	"k8s.io/minikube/pkg/minikube/vmpath"
 )
 
@@ -61,6 +63,20 @@ func uninstallHelmChart(ctx context.Context, chart *assets.HelmChart) *exec.Cmd 
 		args = append(args, "--namespace", chart.Namespace)
 	}
 	return exec.CommandContext(ctx, "sudo", args...)
+}
+
+// helmChartForAddon returns the HelmChart configured for the given cluster config.
+// When HTTPS is enabled on the cluster and Traefik is being enabled, it configures
+// Traefik's default TLSStore to use the minikube-tls secret.
+func helmChartForAddon(cc *config.ClusterConfig, addonName string, chart *assets.HelmChart, enable bool) *assets.HelmChart {
+	if enable && cc != nil && cc.HTTPS && addonName == "traefik" {
+		copied := *chart
+		copied.Values = append(append([]string(nil), chart.Values...),
+			"tlsStore.default.defaultCertificate.secretName="+minikubehttps.SecretName,
+		)
+		return &copied
+	}
+	return chart
 }
 
 // based on enable will execute installHelmChart or uninstallHelmChart
