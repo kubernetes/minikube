@@ -53,7 +53,7 @@ if [[ $(crictl --version) != *"$CRICTL_VERSION"* ]]; then
 fi
 
 # cni-plugins is required for Kubernetes v1.24+ with none driver
-./hack/jenkins/installers/check_install_cni_plugins.sh
+./hack/prow/installer/check_install_cni_plugins.sh
 
 
 # by default, prow jobs run in root, so we must switch to a non-root user to run docker driver
