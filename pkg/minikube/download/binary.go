@@ -21,6 +21,7 @@ import (
 	"os"
 	"path"
 	"runtime"
+	"strings"
 
 	"github.com/blang/semver/v4"
 	"github.com/spf13/viper"
@@ -40,7 +41,7 @@ func binaryWithChecksumURL(binaryName, version, osName, archName, binaryURL stri
 	}
 
 	base := fmt.Sprintf("%s/%s/bin/%s/%s/%s", binaryURL, version, osName, archName, binaryName)
-	v, err := semver.Make(version[1:])
+	v, err := semver.Make(strings.TrimPrefix(version, "v"))
 	if err != nil {
 		return "", err
 	}

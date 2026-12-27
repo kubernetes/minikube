@@ -72,12 +72,30 @@ func TestCalculateSizeInMB(t *testing.T) {
 }
 
 func TestParseKubernetesVersion(t *testing.T) {
-	version, err := ParseKubernetesVersion("v1.8.0-alpha.5")
-	if err != nil {
-		t.Fatalf("Error parsing version: %v", err)
+	cases := []struct {
+		input   string
+		want    string
+		wantErr bool
+	}{
+		{input: "v1.8.0-alpha.5", want: "1.8.0-alpha.5"},
+		{input: "1.31.0", want: "1.31.0"},
+		{input: "v1.31.0", want: "1.31.0"},
+		{input: "", wantErr: true},
 	}
-	if version.NE(semver.MustParse("1.8.0-alpha.5")) {
-		t.Errorf("Expected: %s, Actual:%s", "1.8.0-alpha.5", version)
+	for _, tc := range cases {
+		version, err := ParseKubernetesVersion(tc.input)
+		if tc.wantErr {
+			if err == nil {
+				t.Errorf("ParseKubernetesVersion(%q): expected error, got %s", tc.input, version)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("ParseKubernetesVersion(%q): %v", tc.input, err)
+		}
+		if version.NE(semver.MustParse(tc.want)) {
+			t.Errorf("ParseKubernetesVersion(%q): expected %s, got %s", tc.input, tc.want, version)
+		}
 	}
 }
 
