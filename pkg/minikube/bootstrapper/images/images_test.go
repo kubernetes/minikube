@@ -75,6 +75,15 @@ registry.k8s.io/pause:3.5
 registry.k8s.io/etcd:3.5.0-0
 registry.k8s.io/coredns/coredns:v1.8.4
 `, "\n"), "\n")},
+		{"v1.33.13", strings.Split(strings.Trim(`
+registry.k8s.io/kube-apiserver:v1.33.13
+registry.k8s.io/kube-controller-manager:v1.33.13
+registry.k8s.io/kube-scheduler:v1.33.13
+registry.k8s.io/kube-proxy:v1.33.13
+registry.k8s.io/pause:3.10
+registry.k8s.io/etcd:3.5.24-0
+registry.k8s.io/coredns/coredns:v1.12.0
+`, "\n"), "\n")},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.version, func(t *testing.T) {
@@ -187,10 +196,10 @@ func TestTagFromLastMinor(t *testing.T) {
 		imageName   string
 		expectedTag string
 	}{
-		{"1.16.50", "coredns", "1.6.2"},
-		{"1.16.50", "etcd", "3.3.15-0"},
-		{"1.16.50", "pause", "3.1"},
-		{"1.16.50", "fake", "default"},
+		{"1.36.50", "coredns/coredns", "v1.14.2"},
+		{"1.36.50", "etcd", "3.6.8-0"},
+		{"1.36.50", "pause", "3.10.2"},
+		{"1.36.50", "fake", "default"},
 	}
 
 	for _, tc := range tests {
