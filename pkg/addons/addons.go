@@ -463,7 +463,8 @@ func enableOrDisableAddonInternal(cc *config.ClusterConfig, addon *assets.Addon,
 	if addon.HelmChart != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		cmd := helmUninstallOrInstall(ctx, addon.HelmChart, enable)
+		chart := helmChartForAddon(cc, addon.Name(), addon.HelmChart, enable)
+		cmd := helmUninstallOrInstall(ctx, chart, enable)
 		_, err := runner.RunCmd(cmd)
 		return err
 	}

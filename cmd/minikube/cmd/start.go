@@ -55,9 +55,11 @@ import (
 	cmdcfg "k8s.io/minikube/cmd/minikube/cmd/config"
 	"k8s.io/minikube/cmd/minikube/cmd/flags"
 	"k8s.io/minikube/pkg/drivers/kic/oci"
+	"k8s.io/minikube/pkg/kapi"
 	"k8s.io/minikube/pkg/minikube/bootstrapper/bsutil"
 	"k8s.io/minikube/pkg/minikube/bootstrapper/bsutil/kverify"
 	"k8s.io/minikube/pkg/minikube/bootstrapper/images"
+	minikubehttps "k8s.io/minikube/pkg/minikube/certs/https"
 	"k8s.io/minikube/pkg/minikube/command"
 	"k8s.io/minikube/pkg/minikube/config"
 	"k8s.io/minikube/pkg/minikube/constants"
@@ -304,8 +306,33 @@ func runStart(cmd *cobra.Command, _ []string) {
 		}
 	}
 
+	configureHTTPS(starter, existing)
+
 	if err := showKubectlInfo(configInfo, starter.Node.KubernetesVersion, starter.Node.ContainerRuntime, starter.Cfg.Name); err != nil {
 		klog.Errorf("kubectl info: %v", err)
+	}
+}
+
+func configureHTTPS(starter node.Starter, existing *config.ClusterConfig) {
+	if starter.Cfg.HTTPS {
+		client, err := kapi.Client(starter.Cfg.Name)
+		if err != nil {
+			out.WarningT("Failed to get k8s client for HTTPS setup: {{.error}}", out.V{"error": err})
+			return
+		}
+		if err := minikubehttps.SetupHTTPS(starter.Cfg.Name, net.ParseIP(starter.Node.IP), client); err != nil {
+			out.WarningT("Failed to setup HTTPS: {{.error}}", out.V{"error": err})
+		}
+		return
+	}
+	if existing != nil && existing.HTTPS {
+		client, err := kapi.Client(starter.Cfg.Name)
+		if err != nil {
+			klog.Warningf("Failed to get k8s client for HTTPS cleanup: %v", err)
+		}
+		if err := minikubehttps.DisableHTTPS(starter.Cfg.Name, client); err != nil {
+			klog.Warningf("Failed to disable HTTPS: %v", err)
+		}
 	}
 }
 

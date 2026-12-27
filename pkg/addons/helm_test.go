@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"k8s.io/minikube/pkg/minikube/assets"
+	"k8s.io/minikube/pkg/minikube/config"
 )
 
 func TestHelmCommand(t *testing.T) {
@@ -75,5 +76,28 @@ func TestHelmCommand(t *testing.T) {
 				t.Errorf("helm command mismatch:\nexpected: %s\nactual:   %s", test.expected, actual)
 			}
 		})
+	}
+}
+
+func TestHelmChartForAddonHTTPS(t *testing.T) {
+	baseChart := &assets.HelmChart{
+		Name:      "traefik",
+		Repo:      "oci://ghcr.io/traefik/helm/traefik",
+		Namespace: "kube-system",
+		Values:    []string{"api.insecure=true"},
+	}
+
+	got := helmChartForAddon(&config.ClusterConfig{HTTPS: true}, "traefik", baseChart, true)
+	if len(got.Values) != 2 || got.Values[1] != "tlsStore.default.defaultCertificate.secretName=minikube-tls" {
+		t.Fatalf("expected TLSStore value when HTTPS enabled, got %v", got.Values)
+	}
+	// Ensure original chart values slice was not mutated.
+	if len(baseChart.Values) != 1 {
+		t.Fatalf("expected baseChart.Values to remain unmodified, got %v", baseChart.Values)
+	}
+
+	disabled := helmChartForAddon(&config.ClusterConfig{HTTPS: false}, "traefik", baseChart, true)
+	if len(disabled.Values) != 1 {
+		t.Fatalf("expected no TLSStore value when HTTPS disabled, got %v", disabled.Values)
 	}
 }
