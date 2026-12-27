@@ -945,10 +945,6 @@ update-gopogh-version: ## update gopogh version
 update-gotestsum-version:
 	cd hack && go run update/gotestsum_version/gotestsum_version.go
 
-.PHONY: update-gh-version
-update-gh-version:
-	cd hack && go run update/gh_version/gh_version.go
-
 .PHONY: update-docsy-version
 update-docsy-version:
 	cd hack && go run update/docsy_version/docsy_version.go
