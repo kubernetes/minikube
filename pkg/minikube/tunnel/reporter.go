@@ -62,11 +62,14 @@ func (r *simpleReporter) Report(tunnelState *Status) {
 		routerError = tunnelState.RouteError.Error()
 	}
 
-	errors := fmt.Sprintf(`    errors: 
+	errors := ""
+	if tunnelState.MinikubeError != nil || tunnelState.RouteError != nil || tunnelState.LoadBalancerEmulatorError != nil {
+		errors = fmt.Sprintf(`    errors: 
 		minikube: %s
 		router: %s
 		loadbalancer emulator: %s
 `, minikubeError, routerError, lbError)
+	}
 
 	_, err := fmt.Fprintf(r.out,
 		`Status:	
