@@ -230,7 +230,7 @@ func MaskProxyPassword(proxyURL string) string {
 
 // MaskProxyPasswordWithKey masks the password in a proxy URL specified by a key-value pair
 func MaskProxyPasswordWithKey(v string) string {
-	parts := strings.Split(v, "=")
+	parts := strings.SplitN(v, "=", 2)
 	// Is it an attribution variable?
 	if len(parts) == 2 {
 		key := strings.ToUpper(parts[0])
