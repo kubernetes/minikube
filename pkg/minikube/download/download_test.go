@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -473,6 +474,10 @@ func TestBinaryWithChecksumURLVersionPrefix(t *testing.T) {
 		}
 		if err != nil {
 			t.Errorf("binaryWithChecksumURL(%q): %v", tc.version, err)
+			continue
+		}
+		if !strings.Contains(url, "/v1.31.0/bin/linux/amd64/kubectl") {
+			t.Errorf("binaryWithChecksumURL(%q) = %s, want a v1.31.0 URL", tc.version, url)
 		}
 	}
 }

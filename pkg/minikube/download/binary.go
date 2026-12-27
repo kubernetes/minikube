@@ -40,8 +40,9 @@ func binaryWithChecksumURL(binaryName, version, osName, archName, binaryURL stri
 		binaryURL = DefaultKubeBinariesURL()
 	}
 
-	base := fmt.Sprintf("%s/%s/bin/%s/%s/%s", binaryURL, version, osName, archName, binaryName)
-	v, err := semver.Make(strings.TrimPrefix(version, "v"))
+	bareVersion := strings.TrimPrefix(version, "v")
+	base := fmt.Sprintf("%s/v%s/bin/%s/%s/%s", binaryURL, bareVersion, osName, archName, binaryName)
+	v, err := semver.Make(bareVersion)
 	if err != nil {
 		return "", err
 	}
