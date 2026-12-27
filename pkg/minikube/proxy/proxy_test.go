@@ -126,7 +126,7 @@ func TestCheckEnv(t *testing.T) {
 		{"192.168.0.13", "NO_PROXY", true, ",192.168.0.13"},
 		{"192.168.0.13", "NO_PROXY", true, "10.10.0.13,192.168.0.13"},
 		{"192.168.0.13", "NO_PROXY", true, "192.168.0.13/22"},
-		{"192.168.0.13", "NO_PROXY", true, "10.10.0.13,192.168.0.13"},
+		{"192.168.0.13", "NO_PROXY", true, "10.10.0.13, 192.168.0.13 "},
 		{"192.168.0.13", "NO_PROXY", false, "10.10.0.13/22"},
 		{"10.10.10.4", "NO_PROXY", true, "172.168.0.0/30,10.10.10.0/24"},
 	}
@@ -166,14 +166,16 @@ func TestIsIPExcluded(t *testing.T) {
 func TestExcludeIP(t *testing.T) {
 	var testCases = []struct {
 		ip, env  string
+		wantEnv  string
 		wantAErr bool
 	}{
-		{"1.2.3.4", "", false},
-		{"", "", true},
-		{"7.7.7.7", "7.7.7.7", false},
-		{"7.7.7.7", "1.2.3.4", false},
-		{"foo", "", true},
-		{"foo", "1.2.3.4", true},
+		{"1.2.3.4", "", "1.2.3.4", false},
+		{"", "", "", true},
+		{"7.7.7.7", "7.7.7.7", "7.7.7.7", false},
+		{"7.7.7.7", "1.2.3.4", "1.2.3.4,7.7.7.7", false},
+		{"192.168.49.2", "192.168.49.20", "192.168.49.20,192.168.49.2", false},
+		{"foo", "", "", true},
+		{"foo", "1.2.3.4", "1.2.3.4", true},
 	}
 	for _, tc := range testCases {
 		t.Run(fmt.Sprintf("exclude %s NO_PROXY(%s)", tc.ip, tc.env), func(t *testing.T) {
@@ -184,6 +186,9 @@ func TestExcludeIP(t *testing.T) {
 			}
 			if err == nil && tc.wantAErr {
 				t.Errorf("ExcludeIP(%v) should return error but error is %v", tc.ip, err)
+			}
+			if got := os.Getenv("NO_PROXY"); got != tc.wantEnv {
+				t.Errorf("NO_PROXY after ExcludeIP(%q) = %q; want %q", tc.ip, got, tc.wantEnv)
 			}
 		})
 	}
