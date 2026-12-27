@@ -1351,7 +1351,7 @@ func validateFlags(cmd *cobra.Command, drvName string, existing *config.ClusterC
 	validateCNI(cmd, getContainerRuntime(existing))
 
 	if cmd.Flags().Changed(staticIP) {
-		if err := validateStaticIP(viper.GetString(staticIP), drvName, viper.GetString(subnet)); err != nil {
+		if err := validateStaticIP(viper.GetString(staticIP), drvName, viper.GetString(subnet), viper.GetInt(nodes) > 1 || viper.GetBool(ha)); err != nil {
 			exit.Message(reason.Usage, "{{.err}}", out.V{"err": err})
 		}
 	}
@@ -2000,12 +2000,15 @@ func validateSubnet(subnet string) error {
 	return nil
 }
 
-func validateStaticIP(staticIP, drvName, subnet string) error {
+func validateStaticIP(staticIP, drvName, subnet string, multiNode bool) error {
 	if !driver.IsKIC(drvName) {
 		if staticIP != "" {
 			out.WarningT("--static-ip is only implemented on Docker and Podman drivers, flag will be ignored")
 		}
 		return nil
+	}
+	if multiNode {
+		return errors.New("--static-ip is not supported with multi-node clusters, please remove --static-ip or start a single-node cluster")
 	}
 	if subnet != "" {
 		out.WarningT("--static-ip overrides --subnet, --subnet will be ignored")

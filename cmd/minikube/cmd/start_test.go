@@ -716,9 +716,10 @@ func TestValidateSubnet(t *testing.T) {
 
 func TestValidateStaticIP(t *testing.T) {
 	tests := []struct {
-		staticIP string
-		drvName  string
-		errorMsg string
+		staticIP  string
+		drvName   string
+		multiNode bool
+		errorMsg  string
 	}{
 		{
 			staticIP: "8.8.8.8",
@@ -755,10 +756,22 @@ func TestValidateStaticIP(t *testing.T) {
 			drvName:  "docker",
 			errorMsg: "",
 		},
+		{
+			staticIP:  "192.168.200.200",
+			drvName:   "docker",
+			multiNode: true,
+			errorMsg:  "--static-ip is not supported with multi-node clusters, please remove --static-ip or start a single-node cluster",
+		},
+		{
+			staticIP:  "192.168.200.200",
+			drvName:   "podman",
+			multiNode: true,
+			errorMsg:  "--static-ip is not supported with multi-node clusters, please remove --static-ip or start a single-node cluster",
+		},
 	}
 	for _, tt := range tests {
 		gotError := ""
-		got := validateStaticIP(tt.staticIP, tt.drvName, "")
+		got := validateStaticIP(tt.staticIP, tt.drvName, "", tt.multiNode)
 		if got != nil {
 			gotError = got.Error()
 		}
