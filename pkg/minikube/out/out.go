@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"text/template"
 	"time"
 
@@ -66,8 +67,10 @@ var (
 	OverrideEnv = "MINIKUBE_IN_STYLE"
 	// JSON is whether or not we should output stdout in JSON format. Set using SetJSON()
 	JSON = false
-	// spin is spinner showed at starting minikube
-	spin = spinner.New(spinner.CharSets[style.SpinnerCharacter], 100*time.Millisecond, spinner.WithWriter(outFile))
+	// spinMu guards access to spin
+	spinMu sync.Mutex
+	// spin is the active spinner shown while starting minikube
+	spin *spinner.Spinner
 	// defaultBox is the default box configuration for cli box output
 	defaultBox = box.NewBox().Style(box.Round).Padding(4, 1).Color(box.Red)
 	// alreadyShoweddGitHubIssueMessage is used to prevent showing the GitHub issue message multiple times
@@ -179,9 +182,7 @@ func String(s string) {
 	}
 	klog.Info(s)
 	// if spin is active from a previous step, it will stop spinner displaying
-	if spin.Active() {
-		spin.Stop()
-	}
+	stopSpinner()
 
 	Output(outFile, s)
 }
@@ -203,9 +204,7 @@ func Stringf(format string, a ...interface{}) {
 	}
 	klog.Infof(format, a...)
 	// if spin is active from a previous step, it will stop spinner displaying
-	if spin.Active() {
-		spin.Stop()
-	}
+	stopSpinner()
 
 	Outputf(outFile, format, a...)
 }
@@ -217,19 +216,52 @@ func Output(file fdWriter, s string) {
 	}
 }
 
-// outputSpining writes a basic string with spinining
-func outputSpining(file fdWriter, s string, hideAfterSpin bool) {
-	spin.Writer = file
-	spin.Prefix = s
-	if hideAfterSpin {
-		spin.UpdateCharSet(spinner.CharSets[style.SpinnerSubStepCharacter])
-		spin.FinalMSG = ""
-	} else {
-		spin.UpdateCharSet(spinner.CharSets[style.SpinnerCharacter])
-		spin.FinalMSG = s + "\n"
+// stopSpinner stops the currently active spinner, if any.
+func stopSpinner() {
+	spinMu.Lock()
+	defer spinMu.Unlock()
+	if spin != nil && spin.Active() {
+		spin.Stop()
 	}
-	spin.Start()
+}
 
+// outputSpining writes a basic string with spinning
+func outputSpining(file fdWriter, s string, hideAfterSpin bool) {
+	if !IsTerminal(file) {
+		stopSpinner()
+		Output(file, s+"\n")
+		return
+	}
+
+	charSet := spinner.CharSets[style.SpinnerCharacter]
+	finalMsg := s + "\n"
+	if hideAfterSpin {
+		charSet = spinner.CharSets[style.SpinnerSubStepCharacter]
+		finalMsg = ""
+	}
+
+	opts := []spinner.Option{spinner.WithFinalMSG(finalMsg)}
+	if f, ok := file.(*os.File); ok {
+		opts = append(opts, spinner.WithWriterFile(f))
+	} else {
+		opts = append(opts, spinner.WithWriter(file))
+	}
+
+	sp := spinner.New(charSet, 100*time.Millisecond, opts...)
+	sp.Prefix = s
+
+	spinMu.Lock()
+	if spin != nil && spin.Active() {
+		spin.Stop()
+	}
+	spin = sp
+	spin.Start()
+	active := spin.Active()
+	spinMu.Unlock()
+
+	if !active {
+		Output(file, s+"\n")
+	}
 }
 
 // Outputf writes a basic formatted string
@@ -244,6 +276,12 @@ func Outputf(file fdWriter, format string, a ...interface{}) {
 func spinnerString(s string, hideAfterSpin bool) {
 	// Flush log buffer so that output order makes sense
 	klog.Flush()
+	defer klog.Flush()
+
+	if silent || JSON {
+		klog.Info(s)
+		return
+	}
 
 	if outFile == nil {
 		klog.Warningf("[unset outFile]: %s", s)
@@ -251,10 +289,6 @@ func spinnerString(s string, hideAfterSpin bool) {
 	}
 
 	klog.Info(s)
-	// if spin is active from a previous step, it will stop spinner displaying
-	if spin.Active() {
-		spin.Stop()
-	}
 	outputSpining(outFile, s, hideAfterSpin)
 }
 
@@ -286,9 +320,7 @@ func Err(s string) {
 	klog.Warning(s)
 
 	// if spin is active from a previous step, it will stop spinner displaying
-	if spin.Active() {
-		spin.Stop()
-	}
+	stopSpinner()
 	Output(errFile, s)
 }
 
@@ -309,9 +341,7 @@ func Errf(format string, a ...interface{}) {
 	klog.Warningf(format, a...)
 
 	// if spin is active from a previous step, it will stop spinner displaying
-	if spin.Active() {
-		spin.Stop()
-	}
+	stopSpinner()
 	Outputf(errFile, format, a...)
 }
 
@@ -329,9 +359,7 @@ func SuccessT(format string, a ...V) {
 func WarningT(format string, a ...V) {
 	if JSON {
 		// if spin is active from a previous step, it will stop spinner displaying
-		if spin.Active() {
-			spin.Stop()
-		}
+		stopSpinner()
 		st, _, _ := stylized(style.Warning, useColor, format, a...)
 		register.PrintWarning(st)
 		klog.Warning(st)
@@ -353,13 +381,16 @@ func IsTerminal(w fdWriter) bool {
 // SetSilent configures whether output is disabled or not
 func SetSilent(q bool) {
 	klog.Infof("Setting silent to %v", q)
+	if q {
+		stopSpinner()
+	}
 	silent = q
 }
 
 // SetOutFile configures which writer standard output goes to.
 func SetOutFile(w fdWriter) {
 	klog.Infof("Setting OutFile to fd %d ...", w.Fd())
-	spin.Writer = w
+	stopSpinner()
 	outFile = w
 	useColor = wantsColor(w)
 }
@@ -367,6 +398,9 @@ func SetOutFile(w fdWriter) {
 // SetJSON configures printing to STDOUT in JSON
 func SetJSON(j bool) {
 	klog.Infof("Setting JSON to %v", j)
+	if j {
+		stopSpinner()
+	}
 	JSON = j
 }
 
