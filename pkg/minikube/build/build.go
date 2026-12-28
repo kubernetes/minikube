@@ -18,21 +18,25 @@ limitations under the License.
 package build
 
 import (
+	_ "crypto/sha256" // Register SHA-256 for go-digest.
+	_ "crypto/sha512" // Register SHA-384 and SHA-512 for go-digest.
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
 
 	"github.com/blang/semver/v4"
 	"github.com/distribution/reference"
+	"github.com/opencontainers/go-digest"
 )
 
 // Artifact describes a build or release artifact.
 type Artifact struct {
 	// Version is the semantic version of the build or release, optionally prefixed with v.
-	Version string `json:"version,omitempty" yaml:"version,omitempty"`
+	Version string `json:"version" yaml:"version"`
 
-	// Sources lists the download locations in the order they should be tried.
+	// Sources lists one or more download locations in the order they should be tried.
 	// Each source is an OCI URL naming a repository in registry/namespace/image
 	// form, without a tag or digest, like oci://quay.io/minikube/iso.
 	Sources []string `json:"sources" yaml:"sources"`
@@ -43,9 +47,9 @@ type Artifact struct {
 
 // Digests contains pins shared by the sources in a record.
 type Digests struct {
-	// Index is the digest of the multi-platform OCI index shared by the
-	// registry sources.
-	Index string `json:"index,omitempty" yaml:"index,omitempty"`
+	// Index is the required digest of the multi-platform OCI index shared by
+	// the registry sources.
+	Index string `json:"index" yaml:"index"`
 
 	// Images maps each architecture to the digest of the artifact blob referenced
 	// by its OCI platform manifest. Any fallback download must serve the same bytes.
@@ -68,9 +72,20 @@ func validateArtifact(artifact Artifact) error {
 	if _, err := semver.Parse(strings.TrimPrefix(artifact.Version, "v")); err != nil {
 		return fmt.Errorf("invalid semantic version %q: %w", artifact.Version, err)
 	}
+	if len(artifact.Sources) == 0 {
+		return errors.New("missing OCI sources")
+	}
 	for i, source := range artifact.Sources {
 		if err := validateSource(source); err != nil {
 			return fmt.Errorf("sources[%d]: %w", i, err)
+		}
+	}
+	if _, err := digest.Parse(artifact.Digests.Index); err != nil {
+		return fmt.Errorf("digests.index: %w", err)
+	}
+	for arch, image := range artifact.Digests.Images {
+		if _, err := digest.Parse(image); err != nil {
+			return fmt.Errorf("digests.images[%q]: %w", arch, err)
 		}
 	}
 	return nil
