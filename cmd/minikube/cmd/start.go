@@ -1351,7 +1351,7 @@ func validateFlags(cmd *cobra.Command, drvName string, existing *config.ClusterC
 	validateCNI(cmd, getContainerRuntime(existing))
 
 	if cmd.Flags().Changed(staticIP) {
-		if err := validateStaticIP(viper.GetString(staticIP), drvName, viper.GetString(subnet), viper.GetInt(nodes) > 1 || viper.GetBool(ha)); err != nil {
+		if err := validateStaticIP(viper.GetString(staticIP), drvName, viper.GetString(subnet), multiNodeRequested(existing, viper.GetInt(nodes), viper.GetBool(ha))); err != nil {
 			exit.Message(reason.Usage, "{{.err}}", out.V{"err": err})
 		}
 	}
@@ -1998,6 +1998,12 @@ func validateSubnet(subnet string) error {
 		}
 	}
 	return nil
+}
+
+// multiNodeRequested reports whether the cluster being started has more than
+// one node, considering an existing profile as well as the current flags.
+func multiNodeRequested(existing *config.ClusterConfig, nodeCount int, ha bool) bool {
+	return (existing != nil && len(existing.Nodes) > 1) || nodeCount > 1 || ha
 }
 
 func validateStaticIP(staticIP, drvName, subnet string, multiNode bool) error {
