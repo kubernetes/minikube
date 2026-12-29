@@ -18,6 +18,7 @@ All you need is Docker (or similarly compatible) container or a Virtual Machine 
 * Internet connection
 * macOS: one of the three latest major versions
 * Container or virtual machine manager, such as: [Docker]({{<relref "/docs/drivers/docker">}}), [QEMU]({{<relref "/docs/drivers/qemu">}}), [Hyper-V]({{<relref "/docs/drivers/hyperv">}}), [KVM]({{<relref "/docs/drivers/kvm2">}}), [Parallels]({{<relref "/docs/drivers/parallels">}}), [Podman]({{<relref "/docs/drivers/podman">}}), [VirtualBox]({{<relref "/docs/drivers/virtualbox">}}), or [VMware Fusion/Workstation]({{<relref "/docs/drivers/vmware">}})
+* [kubectl](https://kubernetes.io/docs/tasks/tools/)
 
 <h2 class="step"><span class="fa-stack fa-1x"><i class="fa fa-circle fa-stack-2x"></i><strong class="fa-stack-1x text-primary">1</strong></span>Installation</h2>
 
