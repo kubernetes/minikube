@@ -17,7 +17,7 @@ We’ll create a profile for KubeVirt so it gets its own settings without interf
 
 ```shell script
 minikube config -p kubevirt set memory 4096
-minikube config -p kubevirt set vm-driver kvm2
+minikube config -p kubevirt set driver kvm2
 minikube start -p kubevirt
 ```
 
