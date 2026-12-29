@@ -72,6 +72,7 @@ func DeleteHost(api libmachine.API, machineName string, deleteAbandoned ...bool)
 	if err != nil && hostInfo == nil && delAbandoned {
 		deleteOrphanedKIC(oci.Docker, machineName)
 		deleteOrphanedKIC(oci.Podman, machineName)
+		invalidateSSHConfig(machineName)
 		// Keep going even if minikube does not know about the host
 	}
 
@@ -97,6 +98,7 @@ func DeleteHost(api libmachine.API, machineName string, deleteAbandoned ...bool)
 	}
 
 	out.Step(style.DeletingHost, `Deleting "{{.profile_name}}" in {{.driver_name}} ...`, out.V{"profile_name": machineName, "driver_name": hostInfo.DriverName})
+	defer invalidateSSHConfig(machineName)
 	return deleteHost(api, hostInfo, machineName)
 }
 

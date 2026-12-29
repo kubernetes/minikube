@@ -68,14 +68,17 @@ var requiredDirectories = []string{
 	vmpath.GuestCertStoreDir,
 }
 
-// StartHost starts a host VM.
+// StartHost starts a host VM. The bool reports whether the host existed before
+// the attempt; on lock or existence-check errors it is conservatively true,
+// because existence is unknown and callers should not delete a preexisting host.
+// An SSH config refresh failure is reported as a warning and does not fail startup.
 func StartHost(api libmachine.API, cfg *config.ClusterConfig, n *config.Node) (*host.Host, bool, error) {
 	machineName := config.MachineName(*cfg, *n)
 
 	// Prevent machine-driver boot races, as well as our own certificate race
 	releaser, err := acquireMachinesLock(machineName, cfg.Driver)
 	if err != nil {
-		return nil, false, fmt.Errorf("boot lock: %w", err)
+		return nil, true, fmt.Errorf("boot lock: %w", err)
 	}
 	start := time.Now()
 	defer func() {
@@ -85,7 +88,8 @@ func StartHost(api libmachine.API, cfg *config.ClusterConfig, n *config.Node) (*
 
 	exists, err := api.Exists(machineName)
 	if err != nil {
-		return nil, false, fmt.Errorf("exists: %s: %w", machineName, err)
+		// Existence is unknown; do not let the caller delete a preexisting host.
+		return nil, true, fmt.Errorf("exists: %s: %w", machineName, err)
 	}
 	var h *host.Host
 	if !exists {
@@ -95,10 +99,17 @@ func StartHost(api libmachine.API, cfg *config.ClusterConfig, n *config.Node) (*
 		klog.Infoln("Skipping create...Using existing machine configuration")
 		h, err = fixHost(api, cfg, n)
 	}
+	if err == nil {
+		err = ensureSyncedGuestClock(h, cfg.Driver)
+	}
 	if err != nil {
+		invalidateSSHConfig(machineName)
 		return h, exists, err
 	}
-	return h, exists, ensureSyncedGuestClock(h, cfg.Driver)
+	if err := WriteSSHConfig(h); err != nil {
+		out.WarningT("Unable to update SSH config for {{.node}}: {{.error}}", out.V{"node": h.Name, "error": err})
+	}
+	return h, exists, nil
 }
 
 // engineOptions returns docker engine options for the dockerd running inside minikube

@@ -770,6 +770,19 @@ tests the schedule stop functionality on Unix
 ## TestSkaffold
 makes sure skaffold run can be run with minikube
 
+## TestDockerSSHConfig
+checks SSH and SCP on two nodes and verifies that restarting
+the cluster replaces edited SSH configs with the current Docker ports.
+
+## TestKnownHostsName
+checks OpenSSH host names for default and forwarded ports.
+
+## TestKnownHostsFileOption
+checks quoting of paths with spaces and percent signs.
+
+## TestIsASCIIAlphaNumeric
+checks the allowed suffixes of remote temporary directories.
+
 ## TestStartStop
 tests starting, stopping and restarting a minikube clusters with various Kubernetes versions and configurations
 The oldest supported, newest supported and default Kubernetes versions are always tested.
