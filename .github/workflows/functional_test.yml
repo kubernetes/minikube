@@ -207,7 +207,7 @@ jobs:
           sudo mkdir -p "$CNI_PLUGIN_INSTALL_DIR"
           sudo tar -xf "$CNI_PLUGIN_TAR" -C "$CNI_PLUGIN_INSTALL_DIR"
           rm "$CNI_PLUGIN_TAR"
-      - name: Install docker-cli
+      - name: Show Docker diagnostics
         timeout-minutes: 1
         run: |
           set -x
