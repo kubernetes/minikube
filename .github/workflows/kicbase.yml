@@ -41,6 +41,7 @@ env:
   KICBASE_REGISTRY: ${{ inputs.registry || vars.KICBASE_REGISTRY || 'quay.io' }}
   KICBASE_REPO: ${{ inputs.repo || vars.KICBASE_REPO || 'minikube' }}
   KICBASE_IMAGE: ${{ inputs.image || vars.KICBASE_IMAGE || 'build/kicbase' }}
+  FILENAME: pkg/minikube/build/kicbase.json
   # Commit status reported on the PR head, like a prow job context.
   STATUS_CONTEXT: Kicbase / build
   # Commit status target and ownership key, stable across reruns.
@@ -471,10 +472,9 @@ jobs:
   update:
     needs: [start, build, push]
     outputs:
-      update_head_sha: ${{ steps.push.outputs.head_sha }}
-    # contents: write is for a fork run, where the push uses the fork's
-    # GITHUB_TOKEN (FORK_GITHUB_TOKEN) to update its own PR branch. Upstream
-    # pushes with MINIKUBE_BOT_PAT instead.
+      update_head_sha: ${{ steps.update.outputs.head_sha }}
+    # contents: write lets a fork update its own PR branch with github.token.
+    # Upstream pushes with MINIKUBE_BOT_PAT instead.
     permissions:
       contents: write
       statuses: read
@@ -484,81 +484,26 @@ jobs:
       cancel-in-progress: false
       queue: max
     steps:
-      - name: Check kicbase status ownership
-        id: ownership
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HEAD_SHA: ${{ needs.start.outputs.head_sha }}
-        run: |
-          # The combined status contains only the latest status for each context.
-          if ! status_target_url=$(
-            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/status?per_page=100" \
-              --jq '.statuses[] | select(.context == env.STATUS_CONTEXT) | .target_url // empty'
-          ); then
-            echo "::error::Failed to fetch the kicbase commit status."
-            exit 1
-          fi
-          if [ -z "${RUN_URL}" ] || [ "${status_target_url}" != "${RUN_URL}" ]; then
-            echo "::warning::This run no longer owns the kicbase commit status; skipping updates and reporting."
-            exit 0
-          fi
-          echo 'valid=true' >> "$GITHUB_OUTPUT"
+      - name: Checkout workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
-      - name: Checkout PR branch
-        if: steps.ownership.outputs.valid == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ needs.start.outputs.pr_number }}
-          EXPECTED_SHA: ${{ needs.start.outputs.head_sha }}
-        run: |
-          # Keep the PR checkout outside GITHUB_WORKSPACE.
-          pr_dir="${RUNNER_TEMP}/build-update"
-          mkdir "${pr_dir}"
-          cd "${pr_dir}"
-          git init
-          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
-          gh pr checkout "${PR_NUMBER}"
-          if [ "$(git rev-parse HEAD)" != "${EXPECTED_SHA}" ]; then
-            echo "::error::PR HEAD ($(git rev-parse HEAD)) changed during build (expected ${EXPECTED_SHA})"
-            exit 1
-          fi
-
-      - name: Update PR with new kicbase image
-        if: steps.ownership.outputs.valid == 'true'
-        working-directory: ${{ runner.temp }}/build-update
-        env:
-          KICBASE_JSON: ${{ needs.push.outputs.kicbase_json }}
-        run: |
-          # Write pretty-printed JSON and fail on empty input.
-          jq --exit-status . <<< "$KICBASE_JSON" > pkg/minikube/build/kicbase.json
-
-      - name: Commit and push updated kicbase reference
-        id: push
-        if: steps.ownership.outputs.valid == 'true'
-        working-directory: ${{ runner.temp }}/build-update
-        env:
-          # Non-empty fallback: gh treats an empty GH_TOKEN as unset and
-          # would otherwise fall back to GITHUB_TOKEN.
-          MINIKUBE_BOT_PAT: ${{ secrets.MINIKUBE_BOT_PAT || 'missing minikube bot pat' }}
-          # Deliberately not named GITHUB_TOKEN: gh falls back to it when
-          # GH_TOKEN is empty.
-          FORK_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          KIC_VERSION: ${{ needs.start.outputs.kic_version }}
-        run: |
-          # Select by repository, not by whether the secret happens to be set.
-          # MINIKUBE_BOT_PAT exists only in kubernetes/minikube; a fork has no
-          # bot PAT and uses its own GITHUB_TOKEN for its own PR branch.
-          if [ "${GITHUB_REPOSITORY}" = "kubernetes/minikube" ]; then
-            export GH_TOKEN="${MINIKUBE_BOT_PAT}"
-          else
-            export GH_TOKEN="${FORK_GITHUB_TOKEN}"
-          fi
-          gh auth setup-git
-          git config user.name "minikube-bot"
-          git config user.email "20374350+minikube-bot@users.noreply.github.com"
-          git commit -am "Updating kicbase image to ${KIC_VERSION}"
-          git push
-          echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/build/update
+        id: update
+        with:
+          target: ${{ github.workflow }}
+          status_context: ${{ env.STATUS_CONTEXT }}
+          pr_number: ${{ needs.start.outputs.pr_number }}
+          head_sha: ${{ needs.start.outputs.head_sha }}
+          filename: ${{ env.FILENAME }}
+          content: ${{ needs.push.outputs.kicbase_json }}
+          # A missing upstream PAT must not fall back to github.token.
+          token: >-
+            ${{ github.repository != 'kubernetes/minikube'
+                && github.token
+                || secrets.MINIKUBE_BOT_PAT }}
 
   finish:
     needs: [start, build, push, update]
@@ -718,7 +663,7 @@ jobs:
 
             if [ "${STATUS_OWNED}" = true ]; then
               formatted_json=$(jq . <<< "$KICBASE_JSON")
-              manual_command="cat > pkg/minikube/build/kicbase.json <<'EOF'
+              manual_command="cat > ${FILENAME} <<'EOF'
           ${formatted_json}
           EOF"
               details=$(cat <<EOF
