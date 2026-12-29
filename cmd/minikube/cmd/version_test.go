@@ -41,9 +41,16 @@ const (
 )
 
 func TestFormatVersion(t *testing.T) {
-	kicbaseImages := []string{
-		"quay.io/minikube/kicbase:v1.39.0@sha256:4a1c825b61479e6c898851ea66f13c620aaeab6002746e95067fc2c4b38a0b24",
-		"docker.io/minikube/kicbase:v1.39.0@sha256:4a1c825b61479e6c898851ea66f13c620aaeab6002746e95067fc2c4b38a0b24",
+	kicbase := &download.Artifact{
+		Version: "v1.39.0",
+		Sources: []string{
+			"oci://quay.io/minikube/kicbase",
+			"oci://docker.io/minikube/kicbase",
+			"https://github.com/kubernetes/minikube/releases/download/v1.39.0/kicbase-v1.39.0-amd64.tar",
+		},
+		Digests: &download.Digests{
+			Index: "sha256:4a1c825b61479e6c898851ea66f13c620aaeab6002746e95067fc2c4b38a0b24",
+		},
 	}
 	iso := &download.Artifact{
 		Version: "v1.39.0",
@@ -68,7 +75,7 @@ func TestFormatVersion(t *testing.T) {
 	withComponents := versionInfo{
 		Version: "v1.39.0",
 		Commit:  "937f6eb62e261321adbf97c87618d74817e54c54",
-		Kicbase: kicbaseImages,
+		Kicbase: kicbase,
 		ISO:     iso,
 		Components: map[string]string{
 			"buildctl":    "buildctl github.com/moby/buildkit v0.34.2 8c579433824224dc64a158cf8734495b6e2b186a",
@@ -93,8 +100,15 @@ func TestFormatVersion(t *testing.T) {
 	withDigests := versionInfo{
 		Version: withComponents.Version,
 		Commit:  withComponents.Commit,
-		Kicbase: withComponents.Kicbase,
-		ISO:     isoWithDigests,
+		Kicbase: &download.Artifact{
+			Version: kicbase.Version,
+			Sources: kicbase.Sources,
+			Digests: &download.Digests{
+				Index: kicbase.Digests.Index,
+				Image: "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+			},
+		},
+		ISO: isoWithDigests,
 	}
 
 	t.Run("default", func(t *testing.T) {
@@ -140,22 +154,20 @@ func TestFormatVersion(t *testing.T) {
 		checkTestdata(t, "short-components.txt", got)
 	})
 
-	// --short only short-circuits the default text output. JSON is still
-	// rendered, but the command skipped component collection because --short
-	// was set, so no component data is present.
+	// Structured --short output still includes ISO metadata, but skips
+	// kicbase and component collection.
+	shortInfo := withoutComponents
+	shortInfo.Kicbase = nil
 	t.Run("short-json", func(t *testing.T) {
-		got, err := formatVersion(withoutComponents, jsonFormat, shortForm)
+		got, err := formatVersion(shortInfo, jsonFormat, shortForm)
 		if err != nil {
 			t.Fatalf("formatVersion: %v", err)
 		}
 		checkTestdata(t, "short-json.json", got)
 	})
 
-	// --short only short-circuits the default text output. YAML is still
-	// rendered, but the command skipped component collection because --short
-	// was set, so no component data is present.
 	t.Run("short-yaml", func(t *testing.T) {
-		got, err := formatVersion(withoutComponents, yamlFormat, shortForm)
+		got, err := formatVersion(shortInfo, yamlFormat, shortForm)
 		if err != nil {
 			t.Fatalf("formatVersion: %v", err)
 		}

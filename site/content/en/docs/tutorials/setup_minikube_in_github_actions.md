@@ -49,7 +49,7 @@ Create workflow:
         run: |
           minikube image build -t local/devex:v1 .
       - name: Deploy to minikube
-        run:
+        run: |
           kubectl apply -f deploy/k8s.yaml
           kubectl wait --for=condition=ready pod -l app=local-devex
       - name: Test service URLs

@@ -352,7 +352,9 @@ func Provision(cc *config.ClusterConfig, n *config.Node, delOnFail bool, options
 	}
 
 	if driver.IsKIC(cc.Driver) {
-		beginDownloadKicBaseImage(&kicGroup, cc, options.DownloadOnly)
+		if err := beginDownloadKicBaseImage(&kicGroup, cc, options.DownloadOnly); err != nil {
+			return nil, false, nil, nil, err
+		}
 	}
 
 	if !driver.BareMetal(cc.Driver) {
