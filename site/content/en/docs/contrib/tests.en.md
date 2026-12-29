@@ -728,6 +728,12 @@ validates that profile list works with --no-kubernetes
 #### validateStartNoArgs
 validates that minikube start with no args works.
 
+## TestNodeSpecsLifecycle
+verifies that worker-first --node flags create a two-node Linux cluster whose topology survives a rejected change and a restart.
+
+## TestNodeSpecsRejectWindowsWorker
+verifies that requesting a Windows worker fails before a profile is saved.
+
 ## TestChangeNoneUser
 tests to make sure the CHANGE_MINIKUBE_NONE_USER environment variable is respected
 and changes the minikube file permissions from root to the correct user.
