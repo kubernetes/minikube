@@ -32,7 +32,6 @@ import (
 	"k8s.io/klog/v2"
 	"k8s.io/minikube/cmd/minikube/cmd/flags"
 	"k8s.io/minikube/pkg/drivers/common/vmnet"
-	"k8s.io/minikube/pkg/drivers/kic"
 	"k8s.io/minikube/pkg/drivers/kic/oci"
 	"k8s.io/minikube/pkg/minikube/bootstrapper/bsutil"
 	"k8s.io/minikube/pkg/minikube/bootstrapper/bsutil/kverify"
@@ -170,8 +169,14 @@ func initMinikubeFlags() {
 	startCmd.Flags().String(humanReadableDiskSize, defaultDiskSize, "Disk size allocated to the minikube VM (format: <number>[<unit>], where unit = b, k, m or g).")
 	startCmd.Flags().Bool(flags.DownloadOnly, false, "If true, only download and cache files for later use - don't install or start anything.")
 	startCmd.Flags().Bool(cacheImages, true, "If true, cache docker images for the current bootstrapper and load them into the machine. Always false with --driver=none.")
-	startCmd.Flags().StringSlice(isoURL, download.DefaultISOURLs(), "Locations to fetch the minikube ISO from.")
-	startCmd.Flags().String(kicBaseImage, kic.BaseImage, "The base image to use for docker/podman drivers. Intended for local development.")
+	startCmd.Flags().StringSlice(isoURL, nil, "Locations to fetch the minikube ISO from. See \"minikube version\" for the default ISO sources.")
+
+	// Use empty default to suppress the (default ...) value in help text. This
+	// avoids the need to generate the docs when updating the kicbase image.
+	// KIC provisioning resolves the bundled default when needed.
+	// See https://github.com/kubernetes/minikube/issues/24111
+	startCmd.Flags().String(kicBaseImage, "", "The base image to use for docker/podman drivers. Intended for local development. See \"minikube version\" for the default images.")
+
 	startCmd.Flags().Bool(keepContext, false, "This will keep the existing kubectl context and will create a minikube context.")
 	startCmd.Flags().Bool(embedCerts, false, "if true, will embed the certs in kubeconfig.")
 	startCmd.Flags().StringP(containerRuntime, "c", constants.DefaultContainerRuntime, fmt.Sprintf("The container runtime to be used. Valid options: %s (default: auto)", strings.Join(cruntime.ValidRuntimes(), ", ")))
@@ -849,12 +854,6 @@ func upgradeExistingConfig(cmd *cobra.Command, cc *config.ClusterConfig) {
 		cc.Name = ClusterFlagValue()
 	}
 
-	if cc.KicBaseImage == "" {
-		// defaults to kic.BaseImage
-		cc.KicBaseImage = viper.GetString(kicBaseImage)
-		klog.Infof("config upgrade: KicBaseImage=%s", cc.KicBaseImage)
-	}
-
 	if cc.CPUs == 0 && !driver.IsKIC(cc.Driver) {
 		klog.Info("Existing config file was missing cpu. (could be an old minikube config), will use the default value")
 		cc.CPUs = viper.GetInt(cpus)
@@ -996,11 +995,6 @@ func updateExistingConfigFromFlags(cmd *cobra.Command, existing *config.ClusterC
 		// IPSlice not supported in Viper
 		// https://github.com/spf13/viper/issues/460
 		cc.KubernetesConfig.APIServerIPs = apiServerIPs
-	}
-
-	// Handle flags and legacy configuration upgrades that do not contain KicBaseImage
-	if cmd.Flags().Changed(kicBaseImage) || cc.KicBaseImage == "" {
-		cc.KicBaseImage = viper.GetString(kicBaseImage)
 	}
 
 	// If this cluster was stopped by a scheduled stop, clear the config

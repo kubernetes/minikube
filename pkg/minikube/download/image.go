@@ -23,6 +23,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,6 +37,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/tarball"
 	"github.com/hashicorp/go-getter"
 	"k8s.io/klog/v2"
+	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/detect"
 	"k8s.io/minikube/pkg/minikube/image"
 	"k8s.io/minikube/pkg/minikube/localpath"
@@ -199,14 +201,46 @@ func ImageToCache(img string) error {
 	}
 }
 
-// GHKicbaseTarballToCache try to download the tarball of kicbase from github release.
-// This is the last resort, in case of all docker registry is not available.
-func GHKicbaseTarballToCache(kicBaseVersion string) (string, error) {
-	imageName := fmt.Sprintf("kicbase/stable:%s", kicBaseVersion)
+// KicbaseArtifact returns download metadata for the current architecture from a validated kicbase artifact.
+func KicbaseArtifact(artifact build.Artifact) Artifact {
+	sources := slices.Clone(artifact.Sources)
+	if HasKicbaseRelease(artifact.Version) {
+		sources = append(sources, kicbaseTarballURL(artifact.Version))
+	}
+	return Artifact{
+		Version: artifact.Version,
+		Sources: sources,
+		Digests: &Digests{
+			Index: artifact.Digests.Index,
+			Image: artifact.Digests.Images[runtime.GOARCH],
+		},
+	}
+}
+
+// HasKicbaseRelease reports whether the version qualifies for a release
+// tarball download: it must be non-empty and have no suffix.
+// It does not check GitHub for the asset.
+func HasKicbaseRelease(kicBaseVersion string) bool {
+	return kicBaseVersion != "" && !strings.ContainsAny(kicBaseVersion, "-+")
+}
+
+func kicbaseTarballURL(kicBaseVersion string) string {
+	return fmt.Sprintf("https://github.com/kubernetes/minikube/releases/download/%s/kicbase-%s-%s.tar",
+		version.GetVersion(), kicBaseVersion, runtime.GOARCH)
+}
+
+// GHKicbaseTarballToCache downloads a release tarball as a last resort and returns
+// its tagged image reference. The caller supplies a validated kicbase artifact.
+// The release tarball must contain the image tagged with the artifact's primary
+// OCI repository and version.
+func GHKicbaseTarballToCache(artifact build.Artifact) (string, error) {
+	if !HasKicbaseRelease(artifact.Version) {
+		return "", fmt.Errorf("no GitHub release fallback for kicbase %q", artifact.Version)
+	}
+	_, repository, _ := strings.Cut(artifact.Sources[0], "://")
+	imageName := repository + ":" + artifact.Version
 	f := imagePathInCache(imageName)
 	fileLock := f + ".lock"
-
-	kicbaseArch := runtime.GOARCH
 
 	releaser, err := lockDownload(fileLock)
 	if err != nil {
@@ -215,17 +249,14 @@ func GHKicbaseTarballToCache(kicBaseVersion string) (string, error) {
 	if releaser != nil {
 		defer releaser.Release()
 	}
-	downloadURL := fmt.Sprintf("https://github.com/kubernetes/minikube/releases/download/%s/kicbase-%s-%s.tar",
-		version.GetVersion(),
-		kicBaseVersion, kicbaseArch)
 
+	downloadURL := kicbaseTarballURL(artifact.Version)
 	// we don't want the tarball to be decompressed
 	// so we pass client options to suppress this behavior
 	if err := download(downloadURL, f, getter.WithDecompressors(map[string]getter.Decompressor{})); err != nil {
 		return "", err
 	}
-	return downloadURL, nil
-
+	return imageName, nil
 }
 
 func parseImage(img string) (*name.Tag, name.Reference, error) {

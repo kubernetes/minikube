@@ -12,30 +12,28 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Bump these on release - and please check ISO_VERSION for correctness.
-VERSION_MAJOR ?= 1
-VERSION_MINOR ?= 39
-VERSION_BUILD ?= 0
-RAW_VERSION=$(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_BUILD)
-VERSION ?= v$(RAW_VERSION)
+override VERSION := $(strip $(shell cat VERSION))
+ifeq ($(VERSION),)
+$(error Missing or empty VERSION file)
+endif
 
 KUBERNETES_VERSION ?= $(shell grep -E "DefaultKubernetesVersion =" pkg/minikube/constants/constants.go | cut -d \" -f2)
-KIC_VERSION ?= $(shell grep -E "Version =" pkg/drivers/kic/types.go | cut -d \" -f2)
 HUGO_VERSION ?= $(shell grep -E "HUGO_VERSION = \"" netlify.toml | cut -d \" -f2)
+HTMLTEST_VERSION ?= v0.17.0
 
 # Default to .0 for higher cache hit rates, as build increments typically don't require new ISO versions
-ISO_VERSION ?= v1.39.0-1794391604-24028
+ISO_VERSION ?= v1.39.0-1797063885-24243
 
-# Dashes are valid in semver, but not Linux packaging. Use ~ to delimit alpha/beta
-DEB_VERSION ?= $(subst -,~,$(RAW_VERSION))
+# Strip the leading v and use ~ so prereleases sort before the final release.
+override DEB_VERSION := $(subst -,~,$(patsubst v%,%,$(VERSION)))
 DEB_REVISION ?= 0
 
-RPM_VERSION ?= $(DEB_VERSION)
+override RPM_VERSION := $(DEB_VERSION)
 RPM_REVISION ?= 0
 
 # used by hack/jenkins/release_build_and_upload.sh, see also BUILD_IMAGE below
 # update this only by running `make update-golang-version`
-GO_VERSION ?= 1.27.3
+GO_VERSION ?= 1.27.4
 # set GOTOOLCHAIN to GO_VERSION to override any toolchain version specified in
 # go.mod (ref: https://go.dev/doc/toolchain#GOTOOLCHAIN)
 export GOTOOLCHAIN := go$(GO_VERSION)
@@ -71,7 +69,7 @@ MINIKUBE_RELEASES_URL=https://github.com/kubernetes/minikube/releases/download
 
 # latest from https://github.com/golangci/golangci-lint/releases
 # update this only by running `make update-golint-version`
-GOLINT_VERSION ?= v2.15.0
+GOLINT_VERSION ?= v2.16.0
 # see https://golangci-lint.run/docs/configuration/file/ for config details
 GOLINT_CONFIG ?= .golangci.yaml
 # Set this to --verbose to see details about the linters and formatters used
@@ -148,12 +146,13 @@ GOTEST_FILES = $(shell find $(CMD_SOURCE_DIRS) -type f -name "*.go" | grep _test
 ADDON_FILES = $(shell find "deploy/addons" -type f | grep -v "\.go")
 TRANSLATION_FILES = $(shell find "translations" -type f | grep -v "\.go")
 ASSET_FILES = $(ADDON_FILES) $(TRANSLATION_FILES)
+BUILD_FILES = $(wildcard pkg/minikube/build/*.json)
 
 # autopush artefacts
 AUTOPUSH ?=
 
-# version file json
-VERSION_JSON := "{\"iso_version\": \"$(ISO_VERSION)\", \"kicbase_version\": \"$(KIC_VERSION)\", \"minikube_version\": \"$(VERSION)\", \"commit\": \"$(COMMIT_NOQUOTES)\"}"
+# Version metadata shared by the ISO build and the kicbase workflow.
+VERSION_JSON := "{\"iso_version\": \"$(ISO_VERSION)\", \"minikube_version\": \"$(VERSION)\", \"commit\": \"$(COMMIT_NOQUOTES)\"}"
 
 # don't ask for user confirmation
 IN_CI := false
@@ -203,7 +202,7 @@ ifneq ($(TEST_FILES),)
 	INTEGRATION_TESTS_TO_RUN := $(addprefix ./test/integration/, $(TEST_HELPERS) $(TEST_FILES))
 endif
 
-out/minikube$(IS_EXE): $(SOURCE_FILES) $(ASSET_FILES) go.mod
+out/minikube$(IS_EXE): $(SOURCE_FILES) $(ASSET_FILES) $(BUILD_FILES) go.mod VERSION
 ifeq ($(MINIKUBE_BUILD_IN_DOCKER),y)
 	$(call DOCKER,$(BUILD_IMAGE),GOOS=$(GOOS) GOARCH=$(GOARCH) /usr/bin/make $@)
 else
@@ -240,7 +239,7 @@ minikube-windows-amd64.exe: out/minikube-windows-amd64.exe ## Build Minikube for
 
 eq = $(and $(findstring x$(1),x$(2)),$(findstring x$(2),x$(1)))
 
-out/minikube-%: $(SOURCE_FILES) $(ASSET_FILES)
+out/minikube-%: $(SOURCE_FILES) $(ASSET_FILES) $(BUILD_FILES) VERSION
 ifeq ($(MINIKUBE_BUILD_IN_DOCKER),y)
 	$(call DOCKER,$(BUILD_IMAGE),/usr/bin/make $@)
 else
@@ -377,7 +376,7 @@ endif
 
 .PHONY: test
 test: ## Trigger minikube test
-	MINIKUBE_LDFLAGS="${MINIKUBE_LDFLAGS}" ./test.sh
+	MINIKUBE_LDFLAGS="${MINIKUBE_LDFLAGS}" MINIKUBE_BUILD_TAGS="$(MINIKUBE_BUILD_TAGS)" ./test.sh
 
 .PHONY: generate-docs
 generate-docs: update-translations out/minikube ## Automatically generate commands documentation.
@@ -467,7 +466,7 @@ gofmt: ## Run go fmt and list the files differs from gofmt's
 
 .PHONY: vet
 vet: ## Run go vet
-	@go vet $(SOURCE_PACKAGES)
+	@go vet -tags "$(MINIKUBE_BUILD_TAGS)" $(SOURCE_PACKAGES)
 
 .PHONY: imports
 imports: ## Run goimports and modify files in place
@@ -509,7 +508,10 @@ out/linters/golangci-lint-$(GOLINT_VERSION):
 	test -n "$${want}" && test "$${want}" = "$${got}"; \
 	tmpdir=$$(mktemp -d); \
 	if [ "$${os}" = "windows" ]; then \
-		unzip -q "$${archive}" -d "$${tmpdir}"; \
+		windows_tar="/c/Windows/System32/tar.exe"; \
+		windows_archive=$$(cygpath -w "$${archive}"); \
+		windows_tmpdir=$$(cygpath -w "$${tmpdir}"); \
+		"$${windows_tar}" -xf "$${windows_archive}" -C "$${windows_tmpdir}"; \
 	else \
 		tar -xzf "$${archive}" -C "$${tmpdir}"; \
 		chmod +x "$${tmpdir}/$${name}/golangci-lint"; \
@@ -633,9 +635,7 @@ out/minikube-installer.exe: out/minikube-windows-amd64.exe
 	cp -r installers/windows/ out/windows_tmp
 	cp -r LICENSE out/windows_tmp/LICENSE
 	awk 'sub("$$", "\r")' out/windows_tmp/LICENSE > out/windows_tmp/LICENSE.txt
-	sed -E -i 's/--VERSION_MAJOR--/'$(VERSION_MAJOR)'/g' out/windows_tmp/minikube.nsi
-	sed -E -i 's/--VERSION_MINOR--/'$(VERSION_MINOR)'/g' out/windows_tmp/minikube.nsi
-	sed -E -i 's/--VERSION_BUILD--/'$(VERSION_BUILD)'/g' out/windows_tmp/minikube.nsi
+	sed -E -i 's/--VERSION--/'$(patsubst v%,%,$(VERSION))'/g' out/windows_tmp/minikube.nsi
 	sed -E -i 's/--INSTALL_SIZE--/'$(INSTALL_SIZE)'/g' out/windows_tmp/minikube.nsi
 	cp out/minikube-windows-amd64.exe out/windows_tmp/minikube.exe
 	makensis out/windows_tmp/minikube.nsi
@@ -678,47 +678,11 @@ docker-multi-arch-build:
 	docker run --rm --privileged tonistiigi/binfmt:latest --install all
 
 KICBASE_ARCH ?= linux/amd64,linux/arm64,linux/s390x,linux/ppc64le
-KICBASE_IMAGE_GCR ?= $(REGISTRY)/kicbase:$(KIC_VERSION)
-KICBASE_IMAGE_HUB ?= kicbase/stable:$(KIC_VERSION)
-KICBASE_IMAGE_REGISTRIES ?= $(KICBASE_IMAGE_GCR) $(KICBASE_IMAGE_HUB)
 
 .PHONY: build-and-upload-cri-dockerd-binaries
 build-and-upload-cri-dockerd-binaries:
 	(cd hack/update/cri_dockerd_version && \
 	 ./build_and_upload_cri_dockerd_binaries.sh $(KICBASE_ARCH))
-
-.PHONY: local-kicbase
-local-kicbase: ## Builds the kicbase image and tags it local/kicbase:latest and local/kicbase:$(KIC_VERSION)-$(COMMIT_SHORT)
-	touch deploy/kicbase/CHANGELOG
-	./hack/build_auto_pause.sh linux/$(GOARCH) $(CURDIR)/deploy/kicbase
-	docker build -t local/kicbase:$(KIC_VERSION) --build-arg VERSION_JSON=$(VERSION_JSON) --build-arg COMMIT_SHA=${VERSION}-$(COMMIT_NOQUOTES) --cache-from $(KICBASE_IMAGE_GCR) ./deploy/kicbase
-	docker tag local/kicbase:$(KIC_VERSION) local/kicbase:latest
-	docker tag local/kicbase:$(KIC_VERSION) local/kicbase:$(KIC_VERSION)-$(COMMIT_SHORT)
-
-
-.PHONY: local-kicbase-debug
-local-kicbase-debug: local-kicbase ## Builds a local kicbase image and switches source code to point to it
-	$(SED) 's|Version = .*|Version = \"$(KIC_VERSION)-$(COMMIT_SHORT)\"|;s|baseImageSHA = .*|baseImageSHA = \"\"|;s|gcrRepo = .*|gcrRepo = \"local/kicbase\"|;s|dockerhubRepo = .*|dockerhubRepo = \"local/kicbase\"|' pkg/drivers/kic/types.go
-
-.PHONY: build-kic-base-image
-build-kic-base-image: docker-multi-arch-build ## Build multi-arch local/kicbase:latest
-	./hack/build_auto_pause.sh $(KICBASE_ARCH) $(CURDIR)/deploy/kicbase
-	docker buildx build --platform $(KICBASE_ARCH) $(addprefix -t ,$(KICBASE_IMAGE_REGISTRIES)) --build-arg VERSION_JSON=$(VERSION_JSON) --build-arg COMMIT_SHA=${VERSION}-$(COMMIT_NOQUOTES) ./deploy/kicbase
-
-.PHONY: push-kic-base-image
-push-kic-base-image: docker-multi-arch-build ## Push multi-arch local/kicbase:latest to all remote registries
-ifdef AUTOPUSH
-	docker login gcr.io/k8s-minikube
-	docker login docker.pkg.github.com
-	docker login
-endif
-	$(foreach REG,$(KICBASE_IMAGE_REGISTRIES), \
-		@docker pull $(REG) && echo "Image already exist in registry" && exit 1 || echo "Image doesn't exist in registry";)
-ifndef CIBUILD
-	$(call user_confirm, 'Are you sure you want to push $(KICBASE_IMAGE_REGISTRIES) ?')
-endif
-	./hack/build_auto_pause.sh $(KICBASE_ARCH) $(CURDIR)/deploy/kicbase
-	docker buildx build --platform $(KICBASE_ARCH) $(addprefix -t ,$(KICBASE_IMAGE_REGISTRIES)) --push --build-arg VERSION_JSON=$(VERSION_JSON) --build-arg COMMIT_SHA=${VERSION}-$(COMMIT_NOQUOTES) ./deploy/kicbase
 
 # preload scripts been moved to https://github.com/kubernetes-sigs/minikube-preloads/tree/main/cmd/preload-generator 
 # in order to be able to publish them as github assets 
@@ -806,8 +770,21 @@ out/hugo/hugo:
 	test -d out/hugo || git clone https://github.com/gohugoio/hugo.git out/hugo
 	(cd out/hugo && git fetch origin && git checkout $(HUGO_VERSION) && go build --tags extended)
 
+.PHONY: site-build
+site-build: site/themes/docsy/assets/vendor/bootstrap/package.js out/hugo/hugo ## Build the documentation site
+	(cd site && npm install --no-audit --no-fund)
+	(cd site && PATH="$$PWD/node_modules/.bin:$$PATH" ../out/hugo/hugo --logLevel warn)
+
+out/htmltest/htmltest:
+	mkdir -p out/htmltest
+	GOBIN=$(CURDIR)/out/htmltest go install github.com/wjdp/htmltest@$(HTMLTEST_VERSION)
+
+.PHONY: site-linkcheck
+site-linkcheck: out/htmltest/htmltest ## Check internal links in the built documentation site (run site-build first)
+	out/htmltest/htmltest --conf site/.htmltest.yml
+
 .PHONY: site
-site: site/themes/docsy/assets/vendor/bootstrap/package.js out/hugo/hugo ## Serve the documentation site to localhost
+site: site-build site-linkcheck ## Serve the documentation site to localhost
 	(cd site && ../out/hugo/hugo serve \
 	  --disableFastRender \
 	  --navigateToChanged \

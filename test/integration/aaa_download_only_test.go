@@ -44,9 +44,6 @@ import (
 
 // TestDownloadOnly makes sure the --download-only parameter in minikube start caches the appropriate images and tarballs.
 func TestDownloadOnly(t *testing.T) { // nolint:gocyclo
-	if DockerDriver() {
-		t.Skip("skipping: flaky on Docker driver: https://github.com/kubernetes/minikube/issues/23163")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), Minutes(30))
 
 	// separate each k8s version testrun into individual profiles to avoid ending up with subsequently mixed up configs like:
@@ -80,6 +77,7 @@ func TestDownloadOnly(t *testing.T) { // nolint:gocyclo
 
 	for _, v := range versions {
 		t.Run(v, func(t *testing.T) {
+			MaybeSkipDockerRuntime(t, v)
 			profile := UniqueProfileName("download-only")
 			profiles = append(profiles, profile)
 			defer PostMortemLogs(t, profile)
@@ -113,9 +111,12 @@ func TestDownloadOnly(t *testing.T) { // nolint:gocyclo
 
 			preloadExists := false
 			t.Run("preload-exists", func(t *testing.T) {
-				// skip for none, as none driver does not have preload feature.
+				// skip for none and ssh, as these drivers do not have preload feature.
 				if NoneDriver() {
 					t.Skip("None driver does not have preload")
+				}
+				if SSHDriver() {
+					t.Skip("ssh driver does not have preload")
 				}
 				// Driver does not matter here, since the only exception is none driver,
 				// which cannot occur here.
@@ -225,11 +226,9 @@ func TestDownloadOnly(t *testing.T) { // nolint:gocyclo
 
 // TestDownloadOnlyKic makes sure --download-only caches the docker driver images as well.
 func TestDownloadOnlyKic(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if !KicDriver() {
 		t.Skip("skipping, only for docker or podman driver")
-	}
-	if DockerDriver() {
-		t.Skip("skipping: flaky on Docker driver: https://github.com/kubernetes/minikube/issues/23163")
 	}
 	profile := UniqueProfileName("download-docker")
 	ctx, cancel := context.WithTimeout(context.Background(), Minutes(15))
@@ -282,6 +281,7 @@ func createSha256File(filePath string) error {
 
 // TestBinaryMirror tests functionality of --binary-mirror flag
 func TestBinaryMirror(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	profile := UniqueProfileName("binary-mirror")
 	ctx, cancel := context.WithTimeout(context.Background(), Minutes(10))
 	defer Cleanup(t, profile, cancel)

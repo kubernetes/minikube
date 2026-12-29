@@ -44,6 +44,7 @@ import (
 // Requires:
 // Outbound internet access from the guest VM/container (needed to download the chart).
 func TestTraefikAddon(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if NoneDriver() {
 		t.Skip("Traefik addon with the none driver is tracked in https://github.com/kubernetes/minikube/issues/23795")
 	}

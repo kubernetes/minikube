@@ -10,7 +10,7 @@ The goal of this scenario is to deploy a local development Kubernetes cluster us
 
 ## Step 1 - Cluster up and running
 
-If you haven't already, first [install minikube]({{< ref "/docs/start" >}}). Check that it is properly installed, by running the *minikube version* command:
+If you haven't already, first [install minikube]({{< relref "/docs/start" >}}). Check that it is properly installed, by running the *minikube version* command:
 
 ```shell
 minikube version

@@ -30,6 +30,7 @@ import (
 
 // TestCertOptions makes sure minikube certs respect the --apiserver-ips and --apiserver-names parameters
 func TestCertOptions(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if NoneDriver() {
 		t.Skip("skipping: none driver does not support ssh or bundle docker")
 	}
@@ -112,6 +113,7 @@ func TestCertOptions(t *testing.T) {
 // It does this by configuring minikube certs to expire after 3 minutes, then waiting 3 minutes, then starting again.
 // It also makes sure minikube prints a cert expiration warning to the user.
 func TestCertExpiration(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	MaybeParallel(t)
 
 	profile := UniqueProfileName("cert-expiration")

@@ -31,7 +31,12 @@ import (
 	"k8s.io/klog/v2"
 )
 
-const cxTimeout = 5 * time.Minute
+const (
+	cxTimeout = 5 * time.Minute
+
+	// dockerTagPrefix is the prefix moby uses for Docker Engine release tags since v29 (ie, 'docker-v29.9.3').
+	dockerTagPrefix = "docker-"
+)
 
 var schema = map[string]update.Item{
 	"deploy/iso/minikube-iso/arch/aarch64/package/docker-bin-aarch64/docker-bin.mk": {
@@ -54,12 +59,18 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), cxTimeout)
 	defer cancel()
 
-	stable, _, _, err := update.GHReleases(ctx, "moby", "moby")
+	release, _, err := update.GHClient().Repositories.GetLatestRelease(ctx, "moby", "moby")
 	if err != nil {
-		klog.Fatalf("Unable to get docker stable version: %v", err)
+		klog.Fatalf("Unable to get docker latest release: %v", err)
 	}
 
-	data := Data{Version: strings.TrimPrefix(stable.Tag, "v")}
+	// moby also publishes 'api/v*' and 'client/v*' releases so only accept a Docker Engine release.
+	tag, ok := strings.CutPrefix(release.GetTagName(), dockerTagPrefix)
+	if !ok {
+		klog.Fatalf("Latest moby release %q is not a Docker Engine release", release.GetTagName())
+	}
+
+	data := Data{Version: strings.TrimPrefix(tag, "v")}
 
 	if err := update.Apply(schema, data); err != nil {
 		klog.Fatalf("unable to apply update: %v", err)

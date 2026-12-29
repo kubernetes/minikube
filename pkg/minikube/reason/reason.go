@@ -73,6 +73,9 @@ var (
 	// minikube was interrupted by an OS signal
 	Interrupted = Kind{ID: "MK_INTERRUPTED", ExitCode: ExProgramConflict}
 
+	// minikube encountered an unexpected internal error
+	InternalError = Kind{ID: "MK_INTERNAL_ERROR", ExitCode: ExFailure}
+
 	// user attempted to run a Windows executable (.exe) inside of WSL rather than using the Linux binary
 	WrongBinaryWSL = Kind{ID: "MK_WRONG_BINARY_WSL", ExitCode: ExProgramUnsupported}
 
@@ -411,13 +414,12 @@ var (
 	IfSSHClient = Kind{ID: "IF_SSH_CLIENT", ExitCode: ExLocalNetworkError}
 	// minikube failed to create a dedicated network
 	IfDedicatedNetwork = Kind{ID: "IF_DEDICATED_NETWORK", ExitCode: ExLocalNetworkError}
-	// minikube failed to populate dchpd_leases file due to bootpd being blocked by firewall
+	// minikube failed to find a DHCP lease for the VM on macOS
 	IfBootpdFirewall = Kind{
 		ID:       "IF_BOOTPD_FIREWALL",
 		ExitCode: ExLocalNetworkError,
-		Advice: translate.T(`Your firewall is likely blocking bootpd, to unblock it run:
-	sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add /usr/libexec/bootpd
-	sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblock /usr/libexec/bootpd`),
+		Advice:   translate.T("Failed to get DHCP lease. See the documentation for more info."),
+		URL:      "https://minikube.sigs.k8s.io/docs/handbook/macos-vmnet/",
 	}
 
 	// minikube failed to cache kubernetes binaries for the current runtime

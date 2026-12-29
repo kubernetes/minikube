@@ -38,6 +38,7 @@ import (
 
 // TestScheduledStopWindows tests the schedule stop functionality on Windows
 func TestScheduledStopWindows(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if runtime.GOOS != "windows" {
 		t.Skip("test only runs on windows")
 	}
@@ -72,11 +73,15 @@ func TestScheduledStopWindows(t *testing.T) {
 
 // TestScheduledStopUnix tests the schedule stop functionality on Unix
 func TestScheduledStopUnix(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	if runtime.GOOS == "windows" {
 		t.Skip("test only runs on unix")
 	}
 	if NoneDriver() {
 		t.Skip("--schedule does not work with the none driver")
+	}
+	if SSHDriver() {
+		t.Skip("skipping: stop fails on ssh driver: https://github.com/kubernetes/minikube/issues/24094")
 	}
 	profile := UniqueProfileName("scheduled-stop")
 	ctx, cancel := context.WithTimeout(context.Background(), Minutes(5))

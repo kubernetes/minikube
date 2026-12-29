@@ -63,7 +63,7 @@ Next, do a `curl` to the exposed IP and port:
 curl $(minikube ip):$NODE_PORT
 ```
 
-Every time you run the `curl` command, you will hit a different Pod. Notice that all Pods are running the latest version (v2).
+Repeated runs of the `curl` command can reach different Pods. Notice that all Pods are running the latest version (v2).
 
 You can also confirm the update by running the `rollout status` command:
 
@@ -124,7 +124,7 @@ Use the `get pods` commands to list the Pods again:
 kubectl get pods
 ```
 
-Four Pods are running. To check the image deployed on these Pods, use the `describe pods` command:
+Two Pods should be running. To check the image deployed on these Pods, use the `describe pods` command:
 
 ```shell
 kubectl describe pods

@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"k8s.io/minikube/pkg/drivers/kic"
+	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/constants"
 	"k8s.io/minikube/pkg/minikube/detect"
 	"k8s.io/minikube/pkg/minikube/localpath"
@@ -286,7 +287,11 @@ func TestDockerPinnedBaseImage(t *testing.T) {
 		t.Fatal("refusing to run with a non-empty Docker image store")
 	}
 
-	ref := kic.BaseImage
+	artifact, err := build.Kicbase()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := kic.Images(artifact)[0]
 	for _, arg := range StartArgs() {
 		if v, ok := strings.CutPrefix(arg, "--base-image="); ok {
 			ref = v

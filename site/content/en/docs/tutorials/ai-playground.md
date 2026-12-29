@@ -37,7 +37,7 @@ curl -fsSL https://github.com/minikube-machine/vmnet-helper/releases/latest/down
 /opt/vmnet-helper/bin/vmnet-helper --version
 ```
 
-For more information, see the [krunkit driver](https://minikube.sigs.k8s.io/docs/drivers/krunkit/)
+For more information, see the [krunkit driver]({{< relref "/docs/drivers/krunkit.md" >}})
 documentation.
 
 ## Download models

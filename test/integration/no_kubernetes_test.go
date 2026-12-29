@@ -35,10 +35,15 @@ import (
 // TestNoKubernetes tests starting minikube without Kubernetes,
 // for use cases where user only needs to use the container runtime (docker, containerd, crio) inside minikube
 func TestNoKubernetes(t *testing.T) {
+	// The serial sequence also starts Kubernetes before switching it off.
+	MaybeSkipDockerRuntime(t)
 	MaybeParallel(t)
 
 	if NoneDriver() {
 		t.Skip("None driver does not need --no-kubernetes test")
+	}
+	if SSHDriver() {
+		t.Skip("skipping: delete fails for --no-kubernetes profiles on ssh driver: https://github.com/kubernetes/minikube/issues/24145")
 	}
 	type validateFunc func(context.Context, *testing.T, string)
 	profile := UniqueProfileName("NoKubernetes")

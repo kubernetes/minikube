@@ -36,7 +36,7 @@ var generateDocs = &cobra.Command{
 	Use:     "generate-docs",
 	Short:   "Populates the specified folder with documentation in markdown about minikube",
 	Long:    "Populates the specified folder with documentation in markdown about minikube",
-	Example: "minikube generate-docs --path <FOLDER_PATH>",
+	Example: `  minikube generate-docs --path <FOLDER_PATH>`,
 	Hidden:  true,
 	Run: func(_ *cobra.Command, _ []string) {
 		// if directory does not exist

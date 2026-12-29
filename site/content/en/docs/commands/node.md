@@ -103,7 +103,7 @@ minikube node delete NODE_NAME [flags]
 
 ### Examples
 
-```
+```shell
 minikube node delete m02
 ```
 
@@ -224,7 +224,7 @@ minikube node start NODE_NAME [flags]
 
 ### Examples
 
-```
+```shell
 minikube node start m02
 ```
 
@@ -274,7 +274,7 @@ minikube node stop NODE_NAME [flags]
 
 ### Examples
 
-```
+```shell
 minikube node stop m02
 ```
 

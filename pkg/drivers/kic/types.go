@@ -17,37 +17,25 @@ limitations under the License.
 package kic
 
 import (
-	"fmt"
+	"strings"
 
 	"k8s.io/minikube/pkg/drivers/kic/oci"
+	"k8s.io/minikube/pkg/minikube/build"
 )
 
-const (
-	// Version is the current version of kic
-	Version = "v0.0.51-1794391316-24028"
-
-	// SHA of the kic base image
-	baseImageSHA = "08e052df8230c8ab920e51621e8a0b396c99f5eeb54cc0d7d0f725f5cdb148fc"
-	// The name of the GCR kicbase repository
-	gcrRepo = "docker.io/kicbase/build"
-	// The name of the Dockerhub kicbase repository
-	dockerhubRepo = "docker.io/kicbase/build"
-)
-
-var (
-	// BaseImage is the base image is used to spin up kic containers. it uses same base-image as kind.
-	BaseImage = fmt.Sprintf("%s:%s@sha256:%s", gcrRepo, Version, baseImageSHA)
-
-	// FallbackImages are backup base images in case gcr isn't available
-	FallbackImages = []string{
-		// the fallback of BaseImage in case gcr.io is not available. stored in docker hub
-		// same image is push to https://github.com/kicbase/stable
-		fmt.Sprintf("%s:%s@sha256:%s", dockerhubRepo, Version, baseImageSHA),
-		// try without sha because #11068
-		fmt.Sprintf("%s:%s", gcrRepo, Version),
-		fmt.Sprintf("%s:%s", dockerhubRepo, Version),
+// Images returns image references for a validated kicbase artifact. Digest-pinned
+// references come first, followed by tag-only retries (#11068), both in source order.
+func Images(artifact build.Artifact) []string {
+	pinned := make([]string, 0, 2*len(artifact.Sources))
+	tagged := make([]string, 0, len(artifact.Sources))
+	for _, source := range artifact.Sources {
+		_, repository, _ := strings.Cut(source, "://")
+		ref := repository + ":" + artifact.Version
+		pinned = append(pinned, ref+"@"+artifact.Digests.Index)
+		tagged = append(tagged, ref)
 	}
-)
+	return append(pinned, tagged...)
+}
 
 // Config is configuration for the kic driver used by registry
 type Config struct {

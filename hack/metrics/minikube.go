@@ -28,7 +28,6 @@ import (
 	"log"
 
 	"cloud.google.com/go/storage"
-	"errors"
 )
 
 const (

@@ -41,6 +41,7 @@ import (
 // Options tested: kubenet, bridge, flannel, kindnet, calico, cilium
 // Flags tested: enable-default-cni (legacy), false (CNI off), auto-detection
 func TestNetworkPlugins(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	// generate reasonably unique profile name suffix to be used for all tests
 	suffix := UniqueProfileName("")
 

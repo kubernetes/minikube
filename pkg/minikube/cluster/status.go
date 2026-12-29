@@ -192,12 +192,22 @@ func GetStatus(api libmachine.API, cc *config.ClusterConfig) ([]*Status, error) 
 //
 //nolint:gocyclo
 func GetState(sts []*Status, profile string, cc *config.ClusterConfig) State {
-	statusName := ""
-	if len(sts) > 0 {
-		statusName = sts[0].APIServer
-		if sts[0].Host == codeNames[InsufficientStorage] {
-			statusName = sts[0].Host
+	// GetStatus returns no statuses when it cannot read the host state, for
+	// example when the container was removed outside of minikube.
+	if len(sts) == 0 {
+		return State{
+			BinaryVersion: version.GetVersion(),
+			BaseState: BaseState{
+				Name:       profile,
+				StatusCode: Unknown,
+				StatusName: codeNames[Unknown],
+			},
 		}
+	}
+
+	statusName := sts[0].APIServer
+	if sts[0].Host == codeNames[InsufficientStorage] {
+		statusName = sts[0].Host
 	}
 	sc := statusCode(statusName)
 

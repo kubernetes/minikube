@@ -53,7 +53,8 @@ Normally it will download a binary matching the host operating system and archit
 but optionally you can also run it directly on the control plane over the ssh connection.
 This can be useful if you cannot run kubectl locally for some reason, like unsupported
 host. Please be aware that when using --ssh all paths will apply to the remote machine.`,
-	Example: "minikube kubectl -- --help\nminikube kubectl -- get pods --namespace kube-system",
+	Example: `  minikube kubectl -- --help
+  minikube kubectl -- get pods --namespace kube-system`,
 	Run: func(_ *cobra.Command, args []string) {
 		options := flags.CommandOptions()
 		cc, err := config.Load(ClusterFlagValue())

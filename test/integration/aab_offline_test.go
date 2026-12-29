@@ -29,6 +29,7 @@ import (
 // TestOffline makes sure minikube works without internet, once the user has cached the necessary images.
 // This test has to run after TestDownloadOnly.
 func TestOffline(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	MaybeParallel(t)
 	rt := ContainerRuntime()
 	if rt != "docker" && arm64Platform() {

@@ -48,24 +48,23 @@ We follow the [Kubernetes Documentation Style Guide](https://kubernetes.io/docs/
 For compile-time checking of links, use one of the following forms to link between documentation pages:
 
 ```go-html-template
-{{</* ref "document.md" */>}}
-{{</* ref "#anchor" */>}}
-{{</* ref "document.md#anchor" */>}}
-{{</* ref "/blog/my-post" */>}}
-{{</* ref "/blog/my-post.md" */>}}
 {{</* relref "document.md" */>}}
 {{</* relref "#anchor" */>}}
 {{</* relref "document.md#anchor" */>}}
+{{</* relref "/blog/my-post" */>}}
+{{</* relref "/blog/my-post.md" */>}}
 ```
+
+Use `relref` rather than `ref` for links within this site. `ref` renders an absolute URL using the production hostname, so links in a Netlify deploy preview would send reviewers to the live site, where new pages may not exist yet. For the same reason, don't hardcode `https://minikube.sigs.k8s.io/...` URLs to link between pages.
 
 For more information, please see [Hugo: Links and Cross References](https://gohugo.io/content-management/cross-references/)
 
 ## Pull Request Previews
 
-When reviewing documentation PR's, look for the test that says:
+When reviewing documentation PRs, look for the deployment
+preview check in the pull request's checks section.
 
-**✓ deploy/netlify** Deploy preview ready! *Details*
+Click the `Details` link to open the documentation preview,
+or copy the link address to share the preview.
 
-The `Details` link will point to a site preview URL in the form of:
-
-<https://deploy-preview-PR#--kubernetes-sigs-minikube.netlify.com>
+![Screenshot showing the deployment preview check and Details link](https://github.com/user-attachments/assets/2cb4b5c4-8dfa-4ba8-8e6e-db1e6f7c05bd)

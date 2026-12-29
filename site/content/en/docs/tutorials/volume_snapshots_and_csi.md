@@ -48,7 +48,7 @@ The driver stores all persistent volumes in the `/var/lib/csi-hostpath-data/` di
 
 ## Multi-Node Clusters
 
-`csi-hostpath-driver` addon supports [Multi-Node Clusters]({{< ref "/docs/tutorials/multi_node" >}}) volume provisioning. It deploys `DaemonSet` that runs `hostpath` on each node to provision and claim volumes (See [#12360](https://github.com/kubernetes/minikube/issues/12360) for more details).
+`csi-hostpath-driver` addon supports [Multi-Node Clusters]({{< relref "/docs/tutorials/multi_node" >}}) volume provisioning. It deploys `DaemonSet` that runs `hostpath` on each node to provision and claim volumes (See [#12360](https://github.com/kubernetes/minikube/issues/12360) for more details).
 
 ## Tutorial
 

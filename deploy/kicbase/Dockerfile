@@ -18,19 +18,19 @@
 # https://systemd.io/CONTAINER_INTERFACE/
 
 # this ARG needs to be global to use it in `FROM` & is updated for new versions of debian:trixie-slim-*
-ARG KICBASE_IMAGE="debian:trixie-20261104-slim"
+ARG KICBASE_IMAGE="debian:trixie-20261218-slim"
 # start from debian 13, this image is reasonably small as a starting point
 # for a kubernetes node image, it doesn't contain much we don't need.
 FROM ${KICBASE_IMAGE} AS kicbase
 
-ARG BUILDKIT_VERSION="v0.34.2"
+ARG BUILDKIT_VERSION="v0.35.1"
 ARG CRIO_VERSION="v1.35"
 ARG CRICTL_VERSION="v1.35.0"
-ARG CRI_DOCKERD_VERSION="v0.4.10"
-ARG CRI_DOCKERD_COMMIT="2527b04c311a8eddd978a193be9a12a878f4a015"
-ARG CNI_PLUGINS_VERSION="v1.9.1"
+ARG CRI_DOCKERD_VERSION="v0.4.11"
+ARG CRI_DOCKERD_COMMIT="166a68d3d648f3c84003db456b40adf13779af72"
+ARG CNI_PLUGINS_VERSION="v1.10.0"
 ARG TARGETARCH
-ARG NERDCTL_VERSION="2.4.1"
+ARG NERDCTL_VERSION="2.4.3"
 ARG NERDCTLD_VERSION="0.7.0"
 
 # copy in static files (configs, scripts)
@@ -41,7 +41,6 @@ COPY containerd.toml /etc/containerd/config.toml
 COPY containerd_docker_io_hosts.toml /etc/containerd/certs.d/docker.io/hosts.toml
 COPY clean-install /usr/local/bin/clean-install
 COPY entrypoint /usr/local/bin/entrypoint
-COPY CHANGELOG ./CHANGELOG
 COPY nerdctld/nerdctl.socket /usr/local/lib/systemd/system/nerdctl.socket
 COPY nerdctld/nerdctl.service /usr/local/lib/systemd/system/nerdctl.service
 COPY auto-pause-${TARGETARCH} /bin/auto-pause

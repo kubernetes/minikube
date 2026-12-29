@@ -72,14 +72,14 @@ The [Kubernetes Steering community repo](https://github.com/kubernetes/steering)
 
 minikube is a Kubernetes [#sig-cluster-lifecycle](https://github.com/kubernetes/community/tree/master/sig-cluster-lifecycle)  project.
 
-* [**#minikube on Kubernetes Slack**](https://kubernetes.slack.com/messages/minikube) - Live chat with minikube developers!
-* [minikube-users mailing list](https://groups.google.com/g/minikube-users)
-* [minikube-dev mailing list](https://groups.google.com/g/minikube-dev)
+### Contributors
 
-* [Contributing](https://minikube.sigs.k8s.io/docs/contrib/)
-* [Development Roadmap](https://minikube.sigs.k8s.io/docs/contrib/roadmap/)
+Thank you to the many contributors who have helped make minikube possible!
 
-Join our community meetings:
+[![minikube contributors](https://contrib.rocks/image?repo=kubernetes/minikube)](https://github.com/kubernetes/minikube/graphs/contributors)
 
-* [Bi-weekly office hours, Mondays @ 11am PST](https://tinyurl.com/minikube-oh)
-* [Triage Party](https://minikube.sigs.k8s.io/docs/contrib/triage/)
+### Get involved
+
+* [Chat with us in #minikube on Kubernetes Slack](https://kubernetes.slack.com/messages/minikube)
+* [How to contribute to minikube](https://minikube.sigs.k8s.io/docs/contrib/)
+* [Join biweekly office hours on Mondays at 11 a.m. Pacific time](https://tinyurl.com/minikube-oh)

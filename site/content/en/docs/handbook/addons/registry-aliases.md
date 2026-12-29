@@ -149,8 +149,8 @@ skaffold dev --port-forward
 
 Once the application is running try doing `curl localhost:8080` to see the `Hello World` response
 
-You can also update [skaffold.yaml](./skaffold.yaml) and [app.yaml](.k8s/app.yaml), to use `test.org`, `test.com` or `example.org` as container registry urls, and see all the container image names resolves to internal registry, resulting in successful build and deployment.
+You can also update `skaffold.yaml` and `k8s/app.yaml`, to use `test.org`, `test.com` or `example.org` as container registry urls, and see all the container image names resolves to internal registry, resulting in successful build and deployment.
 
 > **NOTE**:
 >
-> You can also update [skaffold.yaml](./skaffold.yaml) and [app. yaml](.k8s/app.yaml), to use `test.org`, `test.com` or > `example.org` as container registry urls, and see all the > container image names resolves to internal registry, resulting in successful build and deployment.
+> You can also update `skaffold.yaml` and `k8s/app.yaml`, to use `test.org`, `test.com` or `example.org` as container registry urls, and see all the container image names resolves to internal registry, resulting in successful build and deployment.

@@ -11,18 +11,6 @@ description: >
 - Go distribution
   - Specific version depends on minikube version.
   - The current dependency version can be found here : [master branch's go.mod file](https://github.com/kubernetes/minikube/blob/master/go.mod).
-- If you are on Linux, you will need to install `libvirt-dev`, since unit tests need kvm2 driver:
-
-```shell
-# For Debian based
-sudo apt-get install libvirt-dev
-
-# For Centos
-yum install libvirt-devel
-
-# For Fedora
-dnf install libvirt-devel
-```
 
 ## Unit Tests
 
@@ -71,6 +59,10 @@ See [main_test.go](https://github.com/kubernetes/minikube/blob/master/test/integ
 ```shell
 make integration TEST_ARGS="-test.parallel=1"
 ```
+
+### Docker runtime compatibility
+
+Integration tests that use a Kubernetes version, including download-only tests, should call `MaybeSkipDockerRuntime(t)` before setup. The helper skips the Docker container runtime with Kubernetes 1.38 and newer. If a test selects a Kubernetes version, pass it to the guard; otherwise the guard uses the default. When subtests select different versions, call the guard in each subtest.
 
 ### Testing philosophy
 

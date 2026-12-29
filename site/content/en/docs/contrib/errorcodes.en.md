@@ -19,6 +19,9 @@ minikube has no current cluster running
 "MK_INTERRUPTED" (Exit code ExProgramConflict)  
 minikube was interrupted by an OS signal  
 
+"MK_INTERNAL_ERROR" (Exit code ExFailure)  
+minikube encountered an unexpected internal error  
+
 "MK_WRONG_BINARY_WSL" (Exit code ExProgramUnsupported)  
 user attempted to run a Windows executable (.exe) inside of WSL rather than using the Linux binary  
 
@@ -386,7 +389,7 @@ minikube failed to access an ssh client on the host machine
 minikube failed to create a dedicated network  
 
 "IF_BOOTPD_FIREWALL" (Exit code ExLocalNetworkError)  
-minikube failed to populate dchpd_leases file due to bootpd being blocked by firewall  
+minikube failed to find a DHCP lease for the VM on macOS  
 
 "INET_CACHE_BINARIES" (Exit code ExInternetError)  
 minikube failed to cache kubernetes binaries for the current runtime  

@@ -70,3 +70,25 @@ func TestGetStatePropagatesErrorEventToNodes(t *testing.T) {
 		}
 	}
 }
+
+// GetStatus returns no statuses when it cannot read the host state, for
+// example when the container was removed outside of minikube.
+func TestGetStateWithoutNodeStatus(t *testing.T) {
+	const profile = "minikube"
+	t.Setenv(localpath.MinikubeHome, t.TempDir())
+
+	cs := GetState(nil, profile, &config.ClusterConfig{Name: profile})
+
+	if cs.Name != profile {
+		t.Errorf("Name = %q, want %q", cs.Name, profile)
+	}
+	if cs.StatusCode != Unknown {
+		t.Errorf("StatusCode = %d, want %d", cs.StatusCode, Unknown)
+	}
+	if cs.StatusName != codeNames[Unknown] {
+		t.Errorf("StatusName = %q, want %q", cs.StatusName, codeNames[Unknown])
+	}
+	if len(cs.Nodes) != 0 {
+		t.Errorf("Nodes = %v, want none", cs.Nodes)
+	}
+}

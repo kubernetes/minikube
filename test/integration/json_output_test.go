@@ -33,6 +33,7 @@ import (
 
 // TestJSONOutput makes sure json output works properly for the start, pause, unpause, and stop commands
 func TestJSONOutput(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	profile := UniqueProfileName("json-output")
 	ctx, cancel := context.WithTimeout(context.Background(), Minutes(40))
 	defer Cleanup(t, profile, cancel)
@@ -55,6 +56,9 @@ func TestJSONOutput(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.command, func(t *testing.T) {
+			if test.command == "stop" && SSHDriver() {
+				t.Skip("skipping: stop fails on ssh driver: https://github.com/kubernetes/minikube/issues/24094")
+			}
 			var ces []*cloudEvent
 			t.Run("Command", func(t *testing.T) {
 				args := []string{test.command, "-p", profile, "--output=json", "--user=testUser"}

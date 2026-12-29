@@ -32,6 +32,7 @@ type profileJSON struct {
 }
 
 func TestMinikubeProfile(t *testing.T) {
+	MaybeSkipDockerRuntime(t)
 	// 1. Setup two minikube cluster profiles
 	profiles := [2]string{UniqueProfileName("first"), UniqueProfileName("second")}
 	ctx, cancel := context.WithTimeout(context.Background(), Minutes(10))

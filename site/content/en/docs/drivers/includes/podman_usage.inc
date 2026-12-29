@@ -1,6 +1,6 @@
 ## Experimental
 
-This is an experimental driver. Please use it only for experimental reasons until it has reached maturity. For a more reliable minikube experience, use a non-experimental driver, like [Docker](https://minikube.sigs.k8s.io/docs/drivers/docker/).
+This is an experimental driver. Please use it only for experimental reasons until it has reached maturity. For a more reliable minikube experience, use a non-experimental driver, like [Docker]({{< relref "/docs/drivers/docker.md" >}}).
 
 ## Usage
 
@@ -58,4 +58,4 @@ For Rootless Podman, it is recommended to set `--container-runtime` to `containe
 minikube start --driver=podman --container-runtime=containerd
 ```
 
-See the [Rootless Docker](https://minikube.sigs.k8s.io/docs/drivers/docker/#rootless-docker) section for additional requirements and restrictions.
+See the [Rootless Docker]({{< relref "/docs/drivers/docker.md" >}}#Rootless%20Docker) tab for additional requirements and restrictions.

@@ -27,7 +27,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
+	"k8s.io/minikube/pkg/minikube/build"
 	"k8s.io/minikube/pkg/minikube/constants"
+	"k8s.io/minikube/pkg/minikube/detect"
 	"k8s.io/minikube/pkg/minikube/localpath"
 )
 
@@ -40,6 +44,134 @@ func TestDownload(t *testing.T) {
 	t.Run("PreloadNotExists", testPreloadNotExists)
 	t.Run("PreloadExistsCaching", testPreloadExistsCaching)
 	t.Run("PreloadWithCachedSizeZero", testPreloadWithCachedSizeZero)
+	t.Run("DownloadPreloadWithoutChecksum", testDownloadPreloadWithoutChecksum)
+}
+
+func TestKicbaseArtifact(t *testing.T) {
+	const (
+		buildPrimary     = "oci://quay.io/minikube/build/kicbase"
+		releasePrimary   = "oci://quay.io/minikube/kicbase"
+		releaseSecondary = "oci://docker.io/minikube/kicbase"
+		index            = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	)
+	releaseDigests := build.Digests{
+		Index: index,
+		Images: map[string]string{
+			"amd64":   "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+			"arm64":   "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+			"ppc64le": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+			"s390x":   "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+		},
+	}
+	for _, tc := range []struct {
+		name  string
+		input build.Artifact
+		want  Artifact
+	}{
+		{
+			name: "build",
+			input: build.Artifact{
+				Version: "v1.40.0-1797875850-24339",
+				Sources: []string{buildPrimary},
+				Digests: build.Digests{Index: index},
+			},
+			want: Artifact{
+				Version: "v1.40.0-1797875850-24339",
+				Sources: []string{buildPrimary},
+				Digests: &Digests{Index: index},
+			},
+		},
+		{
+			name: "release",
+			input: build.Artifact{
+				Version: "v1.40.0",
+				Sources: []string{releasePrimary, releaseSecondary},
+				Digests: releaseDigests,
+			},
+			want: Artifact{
+				Version: "v1.40.0",
+				Sources: []string{
+					releasePrimary,
+					releaseSecondary,
+					kicbaseTarballURL("v1.40.0"),
+				},
+				Digests: &Digests{
+					Index: index,
+					Image: releaseDigests.Images[runtime.GOARCH],
+				},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := KicbaseArtifact(tc.input)
+			if diff := cmp.Diff(tc.want, got, cmpopts.IgnoreUnexported(Artifact{})); diff != "" {
+				t.Fatalf("KicbaseArtifact() mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestGHKicbaseTarballToCache(t *testing.T) {
+	const index = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	t.Run("release", func(t *testing.T) {
+		setupTestMiniHome(t)
+		var cachePath string
+		DownloadMock = func(_, dst string) error {
+			cachePath = dst
+			return nil
+		}
+		artifact := build.Artifact{
+			Version: "v1.40.0",
+			Sources: []string{
+				"oci://quay.io/minikube/kicbase",
+				"oci://docker.io/minikube/kicbase",
+			},
+			Digests: build.Digests{Index: index},
+		}
+		got, err := GHKicbaseTarballToCache(artifact)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := "quay.io/minikube/kicbase:v1.40.0"; got != want {
+			t.Errorf("image reference = %q, want %q", got, want)
+		}
+		if want := filepath.Join(detect.KICCacheDir(), "kicbase_v1.40.0.tar"); cachePath != want {
+			t.Errorf("download destination = %q, want %q", cachePath, want)
+		}
+	})
+
+	t.Run("build", func(t *testing.T) {
+		setupTestMiniHome(t)
+		DownloadMock = func(_, _ string) error {
+			t.Fatal("attempted to download a tarball for a build version")
+			return nil
+		}
+		artifact := build.Artifact{
+			Version: "v1.40.0-1797875850-24339",
+			Sources: []string{"oci://quay.io/minikube/build/kicbase"},
+			Digests: build.Digests{Index: index},
+		}
+		if _, err := GHKicbaseTarballToCache(artifact); err == nil {
+			t.Error("accepted a build version")
+		}
+	})
+}
+
+func TestHasKicbaseRelease(t *testing.T) {
+	for _, tc := range []struct {
+		version string
+		want    bool
+	}{
+		{"v1.39.0", true},
+		{"v1.39.0-1797875850-24318", false},
+		{"v1.39.0-beta.0", false},
+		{"v1.39.0+build", false},
+		{"", false},
+	} {
+		if got := HasKicbaseRelease(tc.version); got != tc.want {
+			t.Errorf("HasKicbaseRelease(%q) = %t, want %t", tc.version, got, tc.want)
+		}
+	}
 }
 
 // Returns a mock function that sleeps before incrementing `downloadsCounter` and creates the requested file.
@@ -52,26 +184,23 @@ func mockSleepDownload(downloadsCounter *int) func(src, dst string) error {
 	}
 }
 
-//	point each subtest at an isolated MINIKUBE_HOME, pre-create the preload cache directory,
-//
-// and automatically restore the global download/preload mocks after each run.
-// Applied the helper across all download-related tests
+// setupTestMiniHome gives each test a fresh MINIKUBE_HOME without creating the
+// cache directory and restores the shared download/preload mocks afterward.
 func setupTestMiniHome(t *testing.T) {
 	t.Helper()
 	tmpHome := t.TempDir()
 	t.Setenv(localpath.MinikubeHome, tmpHome)
-	if err := os.MkdirAll(targetDir(), 0o755); err != nil {
-		t.Fatalf("failed to create preload cache dir: %v", err)
-	}
 	origDownloadMock := DownloadMock
 	origCheckCache := checkCache
 	origCheckPreloadExists := checkPreloadExists
 	origGetChecksumGCS := getChecksumGCS
+	origGetChecksumGithub := getChecksumGithub
 	t.Cleanup(func() {
 		DownloadMock = origDownloadMock
 		checkCache = origCheckCache
 		checkPreloadExists = origCheckPreloadExists
 		getChecksumGCS = origGetChecksumGCS
+		getChecksumGithub = origGetChecksumGithub
 	})
 }
 
@@ -331,5 +460,39 @@ func testPreloadWithCachedSizeZero(t *testing.T) {
 
 	if downloadNum != 1 {
 		t.Errorf("Expected only 1 download attempt but got %v!", downloadNum)
+	}
+}
+
+// A failed checksum lookup must not prevent caching a preload on a fresh install
+// where the preload cache directory does not exist yet.
+func testDownloadPreloadWithoutChecksum(t *testing.T) {
+	setupTestMiniHome(t)
+	targetPath := TarballPath(constants.DefaultKubernetesVersion, constants.Containerd)
+
+	getChecksumGithub = func(_, _ string) ([]byte, error) {
+		return nil, errors.New("403 API rate limit exceeded")
+	}
+
+	const contents = "preload data"
+	DownloadMock = func(_, dst string) error {
+		return os.WriteFile(dst, []byte(contents), 0o600)
+	}
+
+	err := downloadPreload(
+		constants.DefaultKubernetesVersion,
+		constants.Containerd,
+		preloadSourceGitHub,
+		targetPath,
+	)
+	if err != nil {
+		t.Fatalf("downloadPreload failed: %v", err)
+	}
+
+	got, err := os.ReadFile(targetPath)
+	if err != nil {
+		t.Fatalf("failed to read cached preload: %v", err)
+	}
+	if string(got) != contents {
+		t.Errorf("cached preload = %q, want %q", got, contents)
 	}
 }

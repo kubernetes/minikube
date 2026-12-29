@@ -1,0 +1,23 @@
+# htmltest configuration for checking internal links in the built site.
+# Run with: make site-linkcheck
+# See https://github.com/wjdp/htmltest#wrench-configuration
+DirectoryPath: site/public
+# Only check links within the site; external links are flaky in CI.
+CheckExternal: false
+CheckImages: false
+CheckScripts: false
+CheckMeta: false
+CheckMetaRefresh: false
+IgnoreAltMissing: true
+IgnoreEmptyHref: true
+IgnoreInternalEmptyHash: true
+IgnoreDirectoryMissingTrailingSlash: true
+EnforceHTML5: false
+EnforceHTTPS: false
+OutputDir: out/htmltest
+IgnoreURLs:
+  # Tab links such as /docs/drivers/docker/#Rootless%20Docker select a tab by
+  # its title at runtime (static/js/tabs.js), so no element has that id in the
+  # static HTML. Match only fragments that start with a word followed by an
+  # encoded space, as tab titles do; HTML ids cannot contain spaces.
+  - "#[A-Za-z]+%20"

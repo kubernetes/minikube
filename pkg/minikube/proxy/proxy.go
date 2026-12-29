@@ -111,13 +111,10 @@ func checkEnv(ip string, env string) bool {
 	if v == "" {
 		return false
 	}
-	//  Checking for IP explicitly, i.e., 192.168.39.224
-	if strings.Contains(v, ip) {
-		return true
-	}
-	// Checks if included in IP ranges, i.e., 192.168.39.13/24
+	// Check complete entries and IP ranges, i.e., 192.168.39.224 and 192.168.39.13/24.
 	noProxyBlocks := strings.SplitSeq(v, ",")
 	for b := range noProxyBlocks {
+		b = strings.TrimSpace(b)
 		yes, err := isInBlock(ip, b)
 		if err != nil {
 			klog.Warningf("fail to check proxy env: %v", err)
@@ -230,7 +227,7 @@ func MaskProxyPassword(proxyURL string) string {
 
 // MaskProxyPasswordWithKey masks the password in a proxy URL specified by a key-value pair
 func MaskProxyPasswordWithKey(v string) string {
-	parts := strings.Split(v, "=")
+	parts := strings.SplitN(v, "=", 2)
 	// Is it an attribution variable?
 	if len(parts) == 2 {
 		key := strings.ToUpper(parts[0])

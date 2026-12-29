@@ -15,7 +15,7 @@ The Docker driver allows you to install Kubernetes into an existing Docker insta
 
 - [Install Docker](https://docs.docker.com/engine/install/) 18.09 or higher (20.10 or higher is recommended)
 - amd64 or arm64 system.
-- If using WSL, complete [these steps]({{<ref "/docs/tutorials/wsl_docker_driver">}}) first.
+- If using WSL, complete [these steps]({{<relref "/docs/tutorials/wsl_docker_driver">}}) first.
 - Don't forget to follow this [step](https://docs.docker.com/engine/install/linux-postinstall/#manage-docker-as-a-non-root-user) to manage Docker as a non-root user.
 
 ## Usage
@@ -62,6 +62,26 @@ It is recommended to set the `--container-runtime` flag to "containerd".
 
 ## Known Issues
 
+- **Docker installed via Snap on Ubuntu 26.04+:** `minikube start --driver=docker` may fail during provisioning with:
+
+  ```text
+  hostname: error while loading shared libraries: /lib/x86_64-linux-gnu/libc.so.6: cannot apply additional memory protection after relocation: Permission denied
+  ```
+
+  This is caused by an AppArmor denial when `hostname` loads libc from a Snap Docker container. Check whether Docker came from Snap:
+
+  ```shell
+  snap list docker
+  ```
+
+  If it did, remove it:
+
+  ```shell
+  sudo snap remove docker
+  ```
+
+  Then install Docker from [Docker's apt repository](https://docs.docker.com/engine/install/ubuntu/) or Ubuntu's `docker.io` package (`sudo apt install docker.io`). See [#24116](https://github.com/kubernetes/minikube/issues/24116) and [#23000](https://github.com/kubernetes/minikube/issues/23000).
+
 - The following Docker runtime security options are currently *unsupported and will not work* with the Docker driver (see [#9607](https://github.com/kubernetes/minikube/issues/9607)):
   - [userns-remap](https://docs.docker.com/engine/security/userns-remap/)
 
@@ -73,7 +93,7 @@ It is recommended to set the `--container-runtime` flag to "containerd".
 
    `sudo mkdir /sys/fs/cgroup/systemd && sudo mount -t cgroup -o none,name=systemd cgroup /sys/fs/cgroup/systemd`.
 
-- On Windows and WSL 2 with the Docker driver, the node IP is not reachable directly from the host. To access your workloads, use `minikube service <service-name> --url` for `NodePort` services and `minikube tunnel` for `LoadBalancer` services. See [Setting Up WSL 2]({{<ref "/docs/tutorials/wsl_docker_driver">}}) for details.
+- On Windows and WSL 2 with the Docker driver, the node IP is not reachable directly from the host. To access your workloads, use `minikube service <service-name> --url` for `NodePort` services and `minikube tunnel` for `LoadBalancer` services. See [Setting Up WSL 2]({{<relref "/docs/tutorials/wsl_docker_driver">}}) for details.
 
 Also see [co/docker-driver open issues](https://github.com/kubernetes/minikube/labels/co%2Fdocker-driver).
 
