@@ -508,18 +508,10 @@ jobs:
   finish:
     needs: [start, build, push, update]
     if: always() && needs.start.result == 'success'
-    env:
-      IMAGE_RESULT: ${{ needs.build.result == 'success' && needs.push.result || needs.build.result }}
-      START_HEAD_SHA: ${{ needs.start.outputs.head_sha }}
-      UPDATE_HEAD_SHA: ${{ needs.update.outputs.update_head_sha }}
-      RUN_SUCCEEDED: ${{ needs.update.result == 'success' && needs.update.outputs.update_head_sha != '' }}
-      RUN_CANCELED: >-
-        ${{ needs.build.result == 'cancelled' ||
-            needs.push.result == 'cancelled' ||
-            needs.update.result == 'cancelled' }}
     permissions:
       actions: read
       checks: read
+      contents: read
       statuses: write
       pull-requests: write
     runs-on: ubuntu-latest
@@ -528,163 +520,21 @@ jobs:
       cancel-in-progress: false
       queue: max
     steps:
-      - name: Check kicbase status ownership
-        id: ownership
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # The combined status contains only the latest status for each context.
-          if ! status_target_url=$(
-            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${START_HEAD_SHA}/status?per_page=100" \
-              --jq '.statuses[] | select(.context == env.STATUS_CONTEXT) | .target_url // empty'
-          ); then
-            echo "::error::Failed to fetch the kicbase commit status."
-            exit 1
-          fi
-          if [ "${status_target_url}" = "${RUN_URL}" ]; then
-            echo 'valid=true' >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::This run no longer owns the kicbase commit status"
-            echo 'valid=false' >> "$GITHUB_OUTPUT"
-          fi
+      - name: Checkout workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
-      # On success, replace the pending status on the original head with success
-      # and post success on the new head so it shows up in the PR checks.
-      # If build, push, or update fails, post failure on the original head only
-      # (or error if canceled).
-      - name: Set completion status
-        id: status
-        if: always() && steps.ownership.outputs.valid == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          commits=("${START_HEAD_SHA}")
-
-          if [ "${RUN_SUCCEEDED}" = true ]; then
-            state=success
-            result=succeeded
-            commits+=("${UPDATE_HEAD_SHA}")
-          elif [ "${RUN_CANCELED}" = true ]; then
-            state=error  # The commit status API has no cancelled state.
-            result=canceled
-          else
-            state=failure
-            result=failed
-          fi
-
-          for status_sha in "${commits[@]}"; do
-            gh api "repos/${GITHUB_REPOSITORY}/statuses/${status_sha}" \
-              --silent \
-              -X POST \
-              -f state="${state}" \
-              -f context="${STATUS_CONTEXT}" \
-              -f target_url="${RUN_URL}" \
-              -f description="Build kicbase image ${result}"
-          done
-
-      - name: Check whether a newer run replaced this run
-        id: run
-        if: always() && env.IMAGE_RESULT == 'cancelled'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # GitHub attaches cancellation annotations to the canceled job's check run.
-          # Use the current attempt even if start was not rerun.
-          run_path="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          if ! canceled_job_ids=$(
-            gh api --paginate \
-              "${run_path}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100" \
-              --jq '
-                .jobs[]
-                | select(.conclusion == "cancelled")
-                | select(.name == "push" or (.name | startswith("build (")))
-                | .id
-              '
-          ); then
-            echo "::warning::Failed to list canceled kicbase jobs."
-            exit 0
-          fi
-          # Keep the comment unless an annotation explicitly indicates replacement.
-          while IFS= read -r job_id; do
-            [ -n "${job_id}" ] || continue
-            check_path="repos/${GITHUB_REPOSITORY}/check-runs/${job_id}"
-            if ! replacement=$(
-              gh api --paginate "${check_path}/annotations?per_page=100" \
-                --jq '.[] | .message | select(startswith("Canceling since a higher priority"))'
-            ); then
-              echo "::warning::Failed to read annotations for job ${job_id}."
-            elif [ -n "${replacement}" ]; then
-              echo "::warning::${replacement}"
-              echo 'replaced=true' >> "${GITHUB_OUTPUT}"
-              break
-            fi
-          done <<< "${canceled_job_ids}"
-
-      # Skip replaced runs, but still report when the ownership lookup fails.
-      - name: Post completion comment
-        id: comment
-        if: always() && steps.ownership.outputs.valid != 'false' && steps.run.outputs.replaced != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ needs.start.outputs.pr_number }}
-          KICBASE_JSON: ${{ needs.push.outputs.kicbase_json }}
-          STATUS_OWNED: ${{ steps.ownership.outputs.valid }}
-        run: |
-          image_details=""
-          if [ -n "$KICBASE_JSON" ]; then
-            formatted_yaml=$(yq --input-format=json --output-format=yaml '.' <<< "$KICBASE_JSON")
-            image_details="\`\`\`yaml
-          ${formatted_yaml}
-          \`\`\`"
-          fi
-
-          details=""
-          if [ "${RUN_SUCCEEDED}" = true ]; then
-            emoji=✅
-            result=succeeded
-            details=$(cat <<EOF
-          Updated the PR to reference a new kicbase image in ${UPDATE_HEAD_SHA}:
-
-          ${image_details}
-
-          Pull the changes locally if you want to test with them or update your PR further.
-          EOF
-            )
-          elif [ "${RUN_CANCELED}" = true ]; then
-            emoji=❌
-            result=canceled
-            details="Check the logs in the linked run for more details."
-          elif [ "${IMAGE_RESULT}" = success ] && [ -z "${UPDATE_HEAD_SHA}" ]; then
-            emoji=❌
-            result=failed
-            details="Built a new kicbase image, but the PR was not updated:
-
-          ${image_details}"
-
-            if [ "${STATUS_OWNED}" = true ]; then
-              formatted_json=$(jq . <<< "$KICBASE_JSON")
-              manual_command="cat > ${FILENAME} <<'EOF'
-          ${formatted_json}
-          EOF"
-              details=$(cat <<EOF
-          ${details}
-
-          To update the PR, run this command, then commit and push the change:
-
-          \`\`\`
-          ${manual_command}
-          \`\`\`
-          EOF
-              )
-            fi
-          else
-            emoji=❌
-            result=failed
-            details="Check the logs in the linked run for the failing step."
-          fi
-
-          gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body-file - <<EOF
-          ${emoji} Hey @${GITHUB_ACTOR}, kicbase [run ${GITHUB_RUN_NUMBER}#${GITHUB_RUN_ATTEMPT}](${ATTEMPT_URL}) ${result} for ${START_HEAD_SHA}
-
-          ${details}
-          EOF
+      - uses: ./.github/actions/build/finish
+        with:
+          target: ${{ github.workflow }}
+          status_context: ${{ env.STATUS_CONTEXT }}
+          pr_number: ${{ needs.start.outputs.pr_number }}
+          head_sha: ${{ needs.start.outputs.head_sha }}
+          filename: ${{ env.FILENAME }}
+          content: ${{ needs.push.outputs.kicbase_json }}
+          update_head_sha: ${{ needs.update.outputs.update_head_sha }}
+          build_result: ${{ needs.build.result }}
+          push_result: ${{ needs.push.result }}
+          update_result: ${{ needs.update.result }}
