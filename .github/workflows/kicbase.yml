@@ -505,13 +505,13 @@ jobs:
           echo 'valid=true' >> "$GITHUB_OUTPUT"
 
       - name: Checkout repository
-        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
+        if: steps.ownership.outputs.valid == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Checkout PR branch
-        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
+        if: steps.ownership.outputs.valid == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ needs.start.outputs.pr_number }}
@@ -524,7 +524,7 @@ jobs:
           fi
 
       - name: Update PR with new kicbase image
-        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
+        if: steps.ownership.outputs.valid == 'true'
         env:
           KICBASE_JSON: ${{ needs.push.outputs.kicbase_json }}
         run: |
@@ -533,7 +533,7 @@ jobs:
 
       - name: Commit and push updated kicbase reference
         id: push
-        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
+        if: steps.ownership.outputs.valid == 'true'
         env:
           # Non-empty fallback: gh treats an empty GH_TOKEN as unset and
           # would otherwise fall back to GITHUB_TOKEN.
