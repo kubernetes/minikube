@@ -154,20 +154,22 @@ func TestFormatVersion(t *testing.T) {
 		checkTestdata(t, "short-components.txt", got)
 	})
 
-	// Structured --short output still includes ISO metadata, but skips
-	// kicbase and component collection.
-	shortInfo := withoutComponents
-	shortInfo.Kicbase = nil
+	// --short only short-circuits the default text output. JSON is still
+	// rendered, but the command skipped component collection because --short
+	// was set, so no component data is present.
 	t.Run("short-json", func(t *testing.T) {
-		got, err := formatVersion(shortInfo, jsonFormat, shortForm)
+		got, err := formatVersion(withoutComponents, jsonFormat, shortForm)
 		if err != nil {
 			t.Fatalf("formatVersion: %v", err)
 		}
 		checkTestdata(t, "short-json.json", got)
 	})
 
+	// --short only short-circuits the default text output. YAML is still
+	// rendered, but the command skipped component collection because --short
+	// was set, so no component data is present.
 	t.Run("short-yaml", func(t *testing.T) {
-		got, err := formatVersion(shortInfo, yamlFormat, shortForm)
+		got, err := formatVersion(withoutComponents, yamlFormat, shortForm)
 		if err != nil {
 			t.Fatalf("formatVersion: %v", err)
 		}
