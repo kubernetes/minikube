@@ -97,6 +97,7 @@ minikube start [flags]
       --network string                    network to run minikube with. Used by docker/podman, qemu, kvm, and vfkit drivers. If left empty, minikube will create a new network.
       --no-kubernetes                     If set, minikube VM/container will start without starting or configuring Kubernetes. (only works on new clusters)
       --no-vtx-check                      Disable checking for the availability of hardware virtualization before the vm is started (virtualbox driver only)
+      --node stringArray                  Describe a node with role=control-plane|worker,os=linux|windows (role is required; OS defaults to linux). Repeat for each node; cannot combine with --nodes or --ha. Currently supports one Linux control plane with optional Linux workers; Windows provisioning is not yet available.
   -n, --nodes int                         The total number of nodes to spin up. Defaults to 1. (default 1)
   -o, --output string                     Format to print stdout in. Options include: [text,json] (default "text")
       --ports strings                     List of ports that should be exposed (docker and podman driver only)

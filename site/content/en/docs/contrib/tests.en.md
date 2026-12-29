@@ -734,6 +734,9 @@ verifies that worker-first --node flags create a two-node Linux cluster whose to
 ## TestNodeSpecsRejectWindowsWorker
 verifies that requesting a Windows worker fails before a profile is saved.
 
+## TestNodeSpecsRejectMachineNameConflict
+verifies that a conflicting worker name is rejected before provisioning or saving a new profile.
+
 ## TestChangeNoneUser
 tests to make sure the CHANGE_MINIKUBE_NONE_USER environment variable is respected
 and changes the minikube file permissions from root to the correct user.

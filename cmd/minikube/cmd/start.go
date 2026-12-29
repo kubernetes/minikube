@@ -356,6 +356,7 @@ func provisionWithDriver(cmd *cobra.Command, ds registry.DriverState, existing *
 	}
 	if existing == nil && nodeDefinitions != nil {
 		cc.Nodes = configureNodeSpecs(nodeDefinitions, n)
+		validateNewNodeMachineNames(&cc)
 	}
 	klog.Infof("cluster config:\n%+v", cc)
 
@@ -893,6 +894,26 @@ func validateProfileName() {
 					"machine": machineName,
 					"profile": p.Name})
 				exit.Message(reason.Usage, "Profile name should be unique")
+			}
+		}
+	}
+}
+
+// validateNewNodeMachineNames checks the entire --node topology before Provision saves it.
+func validateNewNodeMachineNames(cc *config.ClusterConfig) {
+	profiles, err := config.ListValidProfiles()
+	if err != nil {
+		exit.Message(reason.InternalListConfig, "Unable to list profiles: {{.error}}", out.V{"error": err})
+	}
+	requested := make(map[string]bool, len(cc.Nodes))
+	for _, n := range cc.Nodes {
+		requested[config.MachineName(*cc, n)] = true
+	}
+	for _, p := range profiles {
+		for _, n := range p.Config.Nodes {
+			machineName := config.MachineName(*p.Config, n)
+			if requested[machineName] {
+				exit.Message(reason.Usage, "{{.err}}", out.V{"err": fmt.Errorf("node %s already exists in %s profile", machineName, p.Name)})
 			}
 		}
 	}

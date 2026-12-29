@@ -151,6 +151,7 @@
 	"Deleting container \"{{.name}}\" ...": "Διαγραφή container \"{{.name}}\" ...",
 	"Deleting existing cluster {{.name}} with different driver {{.driver_name}} due to --delete-on-failure flag set by the user. ": "Διαγραφή υπάρχοντος συμπλέγματος {{.name}} με διαφορετικό πρόγραμμα οδήγησης {{.driver_name}} λόγω της σημαίας --delete-on-failure που ορίστηκε από τον χρήστη.",
 	"Deleting node {{.name}} from cluster {{.cluster}}": "Διαγραφή κόμβου {{.name}} από το σύμπλεγμα {{.cluster}}",
+	"Describe a node with role=control-plane|worker,os=linux|windows (role is required; OS defaults to linux). Repeat for each node; cannot combine with --nodes or --ha. Currently supports one Linux control plane with optional Linux workers; Windows provisioning is not yet available.": "",
 	"Directory to mount in the guest using format '/host-path:/guest-path'.": "",
 	"Directory to output licenses to": "Κατάλογος για την εξαγωγή αδειών",
 	"Disable checking for the availability of hardware virtualization before the vm is started (virtualbox driver only)": "Απενεργοποίηση ελέγχου διαθεσιμότητας εικονικοποίησης υλικού πριν από την εκκίνηση του vm (μόνο πρόγραμμα οδήγησης virtualbox)",

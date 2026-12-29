@@ -23,13 +23,16 @@ import (
 	"encoding/json"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/minikube/pkg/minikube/config"
+	"k8s.io/minikube/pkg/minikube/constants"
 	"k8s.io/minikube/pkg/minikube/localpath"
+	"k8s.io/minikube/pkg/minikube/reason"
 )
 
 // TestNodeSpecsLifecycle verifies that worker-first --node flags create a two-node Linux cluster whose topology survives a rejected change and a restart.
@@ -79,6 +82,38 @@ func TestNodeSpecsRejectWindowsWorker(t *testing.T) {
 	}
 	if config.ProfileExists(profile) {
 		t.Fatalf("rejected Windows topology created a saved profile %q", profile)
+	}
+}
+
+// TestNodeSpecsRejectMachineNameConflict verifies that a conflicting worker name is rejected before provisioning or saving a new profile.
+func TestNodeSpecsRejectMachineNameConflict(t *testing.T) {
+	requireMultiNodeDriver(t)
+	t.Setenv(localpath.MinikubeHome, t.TempDir())
+	t.Setenv("KUBECONFIG", filepath.Join(t.TempDir(), "kubeconfig"))
+	const profile = "node-specs"
+	owner := &config.ClusterConfig{
+		Name:   profile + "-m03",
+		Driver: "mock",
+		Nodes:  []config.Node{{ControlPlane: true, Worker: true, KubernetesVersion: constants.DefaultKubernetesVersion}},
+	}
+	if err := config.SaveProfile(owner.Name, owner); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), Minutes(1))
+	defer cancel()
+	args := append([]string{"start", "-p", profile, "--dry-run", "--memory=3072",
+		"--node=role=worker", "--node=role=control-plane", "--node=role=worker"}, StartArgs()...)
+	rr, err := Run(t, exec.CommandContext(ctx, Target(), args...))
+	if rr.ExitCode != reason.ExProgramUsage || !strings.Contains(rr.Output(), owner.Name+" already exists in "+owner.Name+" profile") {
+		t.Fatalf("expected a machine-name conflict, got %v: %s", err, rr.Output())
+	}
+	if config.ProfileExists(profile) {
+		t.Errorf("rejected topology created a saved profile %q", profile)
+	}
+	got, err := config.Load(owner.Name)
+	if err != nil || !reflect.DeepEqual(got, owner) {
+		t.Errorf("existing profile changed: got %+v, error %v; want %+v", got, err, owner)
 	}
 }
 
