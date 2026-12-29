@@ -71,7 +71,7 @@ jobs:
         timeout-minutes: 8
         run: make
       - name: Start minikube (1st boot)
-        timeout-minutes: 16
+        timeout-minutes: 4
         run: |
           ./out/minikube start \
               ${{ env.LOG_ARGS }} \
@@ -96,7 +96,7 @@ jobs:
         timeout-minutes: 1
         run: ./out/minikube stop ${{ env.LOG_ARGS }}
       - name: Start minikube again (2nd boot)
-        timeout-minutes: 14
+        timeout-minutes: 1
         run: ./out/minikube start ${{ env.LOG_ARGS }} ${{ matrix.start_flags }}
       - name: Delete minikube
         timeout-minutes: 1
