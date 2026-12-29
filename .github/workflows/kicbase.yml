@@ -504,12 +504,6 @@ jobs:
           fi
           echo 'valid=true' >> "$GITHUB_OUTPUT"
 
-      - name: Checkout repository
-        if: steps.ownership.outputs.valid == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
       - name: Checkout PR branch
         if: steps.ownership.outputs.valid == 'true'
         env:
@@ -517,6 +511,12 @@ jobs:
           PR_NUMBER: ${{ needs.start.outputs.pr_number }}
           EXPECTED_SHA: ${{ needs.start.outputs.head_sha }}
         run: |
+          # Keep the PR checkout outside GITHUB_WORKSPACE.
+          pr_dir="${RUNNER_TEMP}/build-update"
+          mkdir "${pr_dir}"
+          cd "${pr_dir}"
+          git init
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
           gh pr checkout "${PR_NUMBER}"
           if [ "$(git rev-parse HEAD)" != "${EXPECTED_SHA}" ]; then
             echo "::error::PR HEAD ($(git rev-parse HEAD)) changed during build (expected ${EXPECTED_SHA})"
@@ -525,6 +525,7 @@ jobs:
 
       - name: Update PR with new kicbase image
         if: steps.ownership.outputs.valid == 'true'
+        working-directory: ${{ runner.temp }}/build-update
         env:
           KICBASE_JSON: ${{ needs.push.outputs.kicbase_json }}
         run: |
@@ -534,6 +535,7 @@ jobs:
       - name: Commit and push updated kicbase reference
         id: push
         if: steps.ownership.outputs.valid == 'true'
+        working-directory: ${{ runner.temp }}/build-update
         env:
           # Non-empty fallback: gh treats an empty GH_TOKEN as unset and
           # would otherwise fall back to GITHUB_TOKEN.
