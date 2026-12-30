@@ -89,14 +89,12 @@ var versionCmd = &cobra.Command{
 			Commit:  version.GetGitCommitID(),
 			ISO:     &iso,
 		}
-		if !shortVersion {
-			artifact, err := build.Kicbase()
-			if err != nil {
-				klog.Warningf("Unable to load kicbase metadata: %v", err)
-			} else {
-				kicbase := download.KicbaseArtifact(artifact)
-				info.Kicbase = &kicbase
-			}
+		artifact, err := build.Kicbase()
+		if err != nil {
+			klog.Warningf("Unable to load kicbase metadata: %v", err)
+		} else {
+			kicbase := download.KicbaseArtifact(artifact)
+			info.Kicbase = &kicbase
 		}
 
 		if listComponentsVersions && !shortVersion {
