@@ -30,6 +30,7 @@ import (
 
 	"k8s.io/klog/v2"
 	"k8s.io/minikube/pkg/minikube/detect"
+	"k8s.io/minikube/pkg/minikube/localpath"
 	"k8s.io/minikube/pkg/minikube/out"
 	"k8s.io/minikube/pkg/minikube/style"
 	"k8s.io/minikube/pkg/util/lock"
@@ -78,6 +79,8 @@ type Digests struct {
 }
 
 // Artifact describes an artifact to download for the current architecture.
+// Use ArtifactFromURLs for user input. Callers that construct an Artifact
+// directly are responsible for providing valid sources and metadata.
 type Artifact struct {
 	Version string   `json:"version,omitempty" yaml:"version,omitempty"`
 	Sources []string `json:"sources" yaml:"sources"`
@@ -87,6 +90,45 @@ type Artifact struct {
 	// file next to it when there are no digests. Only built-in legacy
 	// sources use it.
 	externalChecksum bool
+}
+
+// ArtifactFromURLs validates user-provided URLs and returns an artifact
+// without resolving its sources.
+func ArtifactFromURLs(urls []string) (Artifact, error) {
+	if len(urls) == 0 {
+		return Artifact{}, errors.New("no sources")
+	}
+
+	for _, s := range urls {
+		// All sources must be URLs
+		u, err := url.Parse(s)
+		if err != nil {
+			return Artifact{}, fmt.Errorf("invalid URL %q: %w", s, err)
+		}
+
+		switch u.Scheme {
+		case fileScheme:
+			isoPath, err := localpath.FromURL(u)
+			if err != nil {
+				return Artifact{}, fmt.Errorf("invalid URL %q: %w", s, err)
+			}
+			if !filepath.IsAbs(isoPath) {
+				return Artifact{}, fmt.Errorf("invalid URL %q: expected an absolute path", s)
+			}
+			f, err := os.Open(isoPath)
+			if err != nil {
+				return Artifact{}, fmt.Errorf("failed to open file for reading: %w", err)
+			}
+			f.Close()
+		case "http", "https":
+			if u.Hostname() == "" {
+				return Artifact{}, fmt.Errorf("invalid URL %q: missing host", s)
+			}
+		default:
+			return Artifact{}, fmt.Errorf("unsupported URL %q: scheme must be https, http or file", s)
+		}
+	}
+	return Artifact{Sources: urls}, nil
 }
 
 // isoTemplates are the built-in ISO URLs, with {version} and {arch}
