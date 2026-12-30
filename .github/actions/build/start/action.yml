@@ -4,6 +4,16 @@ inputs:
   target:
     description: Build target name used in messages and default image path.
     required: true
+  version_file:
+    description: File containing the base version at the approved PR head.
+    required: false
+    default: VERSION
+  version_pattern:
+    description: >-
+      Bash regular expression used to validate the base version. Defaults to a
+      semantic version without prerelease or build metadata, e.g. v1.2.3.
+    required: false
+    default: '^(v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$'
   status_context:
     description: Commit status context used to report the pending build.
     required: true
@@ -222,10 +232,12 @@ runs:
         fi
 
     # Use the same PR head as the build, including any release version bump.
-    - name: Derive the image tag from the PR's VERSION
+    - name: Derive the build tag from the approved PR
       id: tag
       shell: bash -e {0}
       env:
+        VERSION_FILE: ${{ inputs.version_file }}
+        VERSION_PATTERN: ${{ inputs.version_pattern }}
         GH_TOKEN: ${{ github.token }}
         PR_NUMBER: ${{ steps.input.outputs.pr_number }}
         HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
@@ -237,16 +249,13 @@ runs:
         }
 
         if ! version=$(
-          gh api "repos/${GITHUB_REPOSITORY}/contents/VERSION?ref=${HEAD_SHA}" \
+          gh api "repos/${GITHUB_REPOSITORY}/contents/${VERSION_FILE}?ref=${HEAD_SHA}" \
             -H "Accept: application/vnd.github.raw"
         ); then
-          fail "Failed to read VERSION at ${HEAD_SHA}"
+          fail "Failed to read $VERSION_FILE at ${HEAD_SHA}"
         fi
-
-        # Require SemVer without prerelease or build metadata.
-        number='(0|[1-9][0-9]*)'
-        if [[ ! "$version" =~ ^v${number}\.${number}\.${number}$ ]]; then
-          fail "Invalid VERSION at ${HEAD_SHA}: expected vMAJOR.MINOR.PATCH"
+        if [[ ! $version =~ $VERSION_PATTERN ]]; then
+          fail "Invalid $VERSION_FILE at ${HEAD_SHA}: expected a version matching '${VERSION_PATTERN}'"
         fi
 
         tag="${version}-$(date +%s)-${PR_NUMBER}"
