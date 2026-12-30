@@ -1,0 +1,275 @@
+name: Build ISO
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "PR number to build and update"
+        type: string
+        required: true
+      repository:
+        description: "Override repository (blank: vars.ISO_REPOSITORY or quay.io/minikube/build/iso)"
+        type: string
+        required: false
+
+env:
+  TARGET: iso
+  # Ubuntu 26.04 failed to build host-pahole. Revisit for the next release:
+  # https://github.com/kubernetes/minikube/issues/24396
+  BUILD_MATRIX: |-
+    [
+      {"arch":"amd64", "br_arch":"x86_64",  "runner":"ubuntu-24.04"},
+      {"arch":"arm64", "br_arch":"aarch64", "runner":"ubuntu-24.04-arm"}
+    ]
+  FILENAME: pkg/minikube/build/iso.json
+  STATUS_CONTEXT: Build / ISO
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    # Manual dispatch starts this job without a comment. For a new comment, require all three:
+    # - The comment is on a pull request, not an issue.
+    # - /build-iso appears on a line by itself.
+    # - The commenter is minikube-bot or has OWNER, MEMBER, or COLLABORATOR association.
+    # Once the job starts, non-bot members and collaborators must also be listed
+    # as reviewers or approvers in OWNERS.
+    #
+    # GitHub preserves submitted line endings (see RamenDR/ramen#2965), so check
+    # for both LF and CRLF. Padding with LF lets the command match on the first
+    # line and on a final line without a newline.
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event.issue.pull_request != null &&
+        (
+          contains(
+            format('{0}{1}{0}', fromJSON('"\n"'), github.event.comment.body),
+            format('{0}/build-iso{0}', fromJSON('"\n"'))
+          ) ||
+          contains(
+            format('{0}{1}{0}', fromJSON('"\n"'), github.event.comment.body),
+            format('{0}/build-iso{1}', fromJSON('"\n"'), fromJSON('"\r\n"'))
+          )
+        ) &&
+        (
+          github.event.comment.user.login == 'minikube-bot' ||
+          contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+        )
+      )
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pr-${{ inputs.pr_number || github.event.issue.number }}-write
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      actions: read
+      contents: read
+      statuses: write
+      pull-requests: write
+    outputs:
+      pr_number: ${{ steps.start.outputs.pr_number }}
+      repository: ${{ steps.start.outputs.repository }}
+      build_matrix: ${{ steps.start.outputs.build_matrix }}
+      version: ${{ steps.start.outputs.version }}
+      head_sha: ${{ steps.start.outputs.head_sha }}
+    steps:
+      - name: Checkout workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/build/start
+        id: start
+        with:
+          target: ${{ env.TARGET }}
+          status_context: ${{ env.STATUS_CONTEXT }}
+          matrix: ${{ env.BUILD_MATRIX }}
+          pr_number: ${{ inputs.pr_number || github.event.issue.number }}
+          repository: ${{ inputs.repository || vars.ISO_REPOSITORY }}
+
+  build:
+    name: build (${{ matrix.arch }})
+    needs: start
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.start.outputs.build_matrix) }}
+    runs-on: ${{ matrix.runner }}
+    # A newer approved run can supersede each architecture independently.
+    concurrency:
+      group: pr-${{ needs.start.outputs.pr_number }}-build-iso-${{ matrix.arch }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    env:
+      BUILD_LOG: iso-build-${{ matrix.arch }}.log
+    steps:
+      - name: Check out the approved PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.start.outputs.head_sha }}
+          persist-credentials: false
+
+      - name: Check pinned toolchain inputs
+        run: |
+          arch="${{ matrix.arch }}"
+          expected=$(jq -r --arg arch "$arch" '.hashes[$arch] // empty' deploy/toolchain/toolchain.json)
+          actual=$(deploy/toolchain/hash "${{ matrix.br_arch }}")
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::The $arch toolchain is missing or out of date. Run /build-toolchain on this PR before /build-iso."
+            exit 1
+          fi
+
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
+        with:
+          version: 1.5.0
+
+      - name: Install dependencies
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc \
+            build-essential \
+            ca-certificates \
+            cmake \
+            cpio \
+            file \
+            git \
+            patch \
+            perl \
+            python3 \
+            rsync \
+            unzip \
+            wget \
+            xorriso \
+            xz-utils
+
+      # Use br_arch (x86_64/aarch64) for Make targets, not arch (amd64/arm64).
+      # The latter are artifact names; the Make aliases can trigger a second build.
+      - name: Build ISO with the pinned toolchain
+        shell: bash -e -o pipefail {0}
+        env:
+          ISO_VERSION: ${{ needs.start.outputs.version }}
+        run: |
+          make minikube-iso-${{ matrix.br_arch }} ISO_EXTERNAL_TOOLCHAIN=1 ISO_VERSION="$ISO_VERSION" 2>&1 \
+            | tee "$BUILD_LOG" \
+            | grep --line-buffered -E '>>>'
+
+      - name: Upload ISO
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: out/minikube-${{ matrix.arch }}.iso
+          archive: false
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+      - uses: ./.github/actions/build/buildroot-logs
+        if: always()
+        with:
+          artifact-name: iso-buildroot-logs-${{ matrix.arch }}
+          build-log: ${{ env.BUILD_LOG }}
+          buildroot-output: out/buildroot/output-${{ matrix.br_arch }}
+
+  push:
+    needs: [start, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: pr-${{ needs.start.outputs.pr_number }}-push-iso
+      cancel-in-progress: true
+    outputs:
+      iso_json: ${{ steps.push.outputs.content }}
+    steps:
+      - name: Checkout workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/build/push-file
+        id: push
+        with:
+          pr_number: ${{ needs.start.outputs.pr_number }}
+          repository: ${{ needs.start.outputs.repository }}
+          version: ${{ needs.start.outputs.version }}
+          architectures: ${{ join(fromJSON(env.BUILD_MATRIX).*.arch, ',') }}
+          artifact_type: application/vnd.io.k8s.minikube.iso.v1
+          artifact_template: minikube-{arch}.iso
+          registry_user: ${{ secrets.QUAY_IO_BUILD_USER }}
+          registry_password: ${{ secrets.QUAY_IO_BUILD_PASSWORD }}
+
+  update:
+    needs: [start, build, push]
+    outputs:
+      update_head_sha: ${{ steps.update.outputs.head_sha }}
+    # contents: write lets a fork update its own PR branch with github.token.
+    # Upstream pushes with MINIKUBE_BOT_PAT instead.
+    permissions:
+      contents: write
+      statuses: read
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pr-${{ needs.start.outputs.pr_number }}-write
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - name: Checkout workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/build/update
+        id: update
+        with:
+          target: ${{ env.TARGET }}
+          status_context: ${{ env.STATUS_CONTEXT }}
+          pr_number: ${{ needs.start.outputs.pr_number }}
+          head_sha: ${{ needs.start.outputs.head_sha }}
+          filename: ${{ env.FILENAME }}
+          content: ${{ needs.push.outputs.iso_json }}
+          # A missing upstream PAT must not fall back to github.token.
+          token: >-
+            ${{ github.repository != 'kubernetes/minikube'
+                && github.token
+                || secrets.MINIKUBE_BOT_PAT }}
+
+  finish:
+    needs: [start, build, push, update]
+    if: always() && needs.start.result == 'success'
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      statuses: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pr-${{ needs.start.outputs.pr_number }}-write
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - name: Checkout workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/build/finish
+        with:
+          target: ${{ env.TARGET }}
+          status_context: ${{ env.STATUS_CONTEXT }}
+          pr_number: ${{ needs.start.outputs.pr_number }}
+          head_sha: ${{ needs.start.outputs.head_sha }}
+          filename: ${{ env.FILENAME }}
+          content: ${{ needs.push.outputs.iso_json }}
+          update_head_sha: ${{ needs.update.outputs.update_head_sha }}
+          build_result: ${{ needs.build.result }}
+          push_result: ${{ needs.push.result }}
+          update_result: ${{ needs.update.result }}

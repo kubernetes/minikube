@@ -1,0 +1,5 @@
+{
+  "version": "",
+  "sources": ["oci://quay.io/minikube/build/iso"],
+  "digests": {"index": ""}
+}
