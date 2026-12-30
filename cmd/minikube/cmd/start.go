@@ -475,7 +475,12 @@ func getISOArtifact() (download.Artifact, error) {
 		return download.ISOArtifact(), nil
 	}
 
-	return download.ArtifactFromURLs(urls)
+	artifact, err := download.ArtifactFromURLs(urls)
+	if err != nil {
+		return download.Artifact{}, err
+	}
+	artifact.UseHTTP = viper.GetBool(isoUseHTTP)
+	return artifact, nil
 }
 
 func startWithDriver(cmd *cobra.Command, starter node.Starter, existing *config.ClusterConfig, options *run.CommandOptions) (*kubeconfig.Settings, error) {

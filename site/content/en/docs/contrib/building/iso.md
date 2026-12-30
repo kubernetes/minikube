@@ -132,6 +132,8 @@ another ISO with the same version, delete the cached file first.
 ISO pulls are anonymous. Use a public repository; private repositories that
 require credentials are not supported.
 
+For a local test registry without TLS, add `--iso-use-http`.
+
 ## Modifying buildroot components
 
 To change which Linux userland components are included by the guest VM, use this to modify the buildroot configuration:

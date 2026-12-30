@@ -61,8 +61,13 @@ type resolvedOCISource struct {
 }
 
 // newRepository returns the registry repository for ref. ISO pulls are anonymous.
-func newRepository(ref string) (*remote.Repository, error) {
-	return remote.NewRepository(ref)
+func newRepository(ref string, useHTTP bool) (*remote.Repository, error) {
+	repo, err := remote.NewRepository(ref)
+	if err != nil {
+		return nil, err
+	}
+	repo.PlainHTTP = useHTTP
+	return repo, nil
 }
 
 // Resolve fills in the version and index digest for user-provided OCI sources
@@ -93,7 +98,7 @@ func (a *Artifact) Resolve(ctx context.Context) error {
 			sources = append(sources, s)
 			continue
 		}
-		r, err := resolveOCIURL(ctx, u)
+		r, err := resolveOCIURL(ctx, u, a.UseHTTP)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", s, err))
 			continue
@@ -131,7 +136,7 @@ func (a *Artifact) Resolve(ctx context.Context) error {
 }
 
 // resolveOCIURL fetches the index of a user-provided oci:// URL by tag or digest.
-func resolveOCIURL(ctx context.Context, u *url.URL) (resolvedOCISource, error) {
+func resolveOCIURL(ctx context.Context, u *url.URL, useHTTP bool) (resolvedOCISource, error) {
 	ref, err := registry.ParseReference(u.Host + u.Path)
 	if err != nil {
 		return resolvedOCISource{}, err
@@ -140,7 +145,7 @@ func resolveOCIURL(ctx context.Context, u *url.URL) (resolvedOCISource, error) {
 		return resolvedOCISource{}, errors.New("missing tag or digest")
 	}
 
-	repo, err := newRepository(ref.String())
+	repo, err := newRepository(ref.String(), useHTTP)
 	if err != nil {
 		return resolvedOCISource{}, err
 	}
@@ -190,7 +195,7 @@ func downloadOCI(ctx context.Context, u *url.URL, iso Artifact, dst string) erro
 	if err != nil {
 		return err
 	}
-	repo, err := newRepository(ref)
+	repo, err := newRepository(ref, iso.UseHTTP)
 	if err != nil {
 		return err
 	}

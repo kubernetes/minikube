@@ -93,6 +93,10 @@ type Artifact struct {
 	Sources []string `json:"sources" yaml:"sources"`
 	Digests *Digests `json:"digests,omitempty" yaml:"digests,omitempty"`
 
+	// UseHTTP makes OCI sources use unencrypted HTTP instead of HTTPS. It is
+	// needed only for local test registries without TLS.
+	UseHTTP bool `json:"use-http,omitempty" yaml:"use-http,omitempty"`
+
 	// externalChecksum is true if the download is verified with the .sha256
 	// file next to it when there are no digests. Only built-in legacy
 	// sources use it.
