@@ -18,6 +18,7 @@ package download
 
 import (
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -185,7 +186,7 @@ func TestISONoChecksum(t *testing.T) {
 
 func TestISOExternalChecksum(t *testing.T) {
 	setupTestMiniHome(t)
-	want := testISOURL + "?checksum=file:" + testISOURL + ".sha256"
+	want := testISOURL + "?" + url.Values{"checksum": {"file:" + testISOURL + ".sha256"}}.Encode()
 	DownloadMock = func(src, dst string) error {
 		if src != want {
 			t.Errorf("downloaded %q, want %q", src, want)
@@ -206,7 +207,7 @@ func TestISOExternalChecksum(t *testing.T) {
 
 func TestISODigest(t *testing.T) {
 	setupTestMiniHome(t)
-	want := testISOURL + "?checksum=sha256:abc"
+	want := testISOURL + "?" + url.Values{"checksum": {"sha256:abc"}}.Encode()
 	DownloadMock = func(src, dst string) error {
 		if src != want {
 			t.Errorf("downloaded %q, want %q", src, want)
@@ -226,6 +227,46 @@ func TestISODigest(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkISO(t, got, "iso")
+}
+
+// TestISOQueryString checks that the query string of the ISO URL is kept when
+// adding the checksum, so URLs that need it (like signed URLs) still work.
+// Without a checksum the URL is used as is.
+func TestISOQueryString(t *testing.T) {
+	// Encoding the query again changes the order to "a=1&token=x".
+	const source = testISOURL + "?token=x&a=1"
+	for _, tc := range []struct {
+		name string
+		iso  Artifact
+		want string
+	}{
+		{
+			name: "no checksum",
+			iso:  Artifact{Sources: []string{source}},
+			want: source,
+		},
+		{
+			name: "digest",
+			iso:  Artifact{Version: "v1.40.0", Sources: []string{source}, Digests: &Digests{Image: "sha256:abc"}},
+			want: testISOURL + "?a=1&checksum=sha256%3Aabc&token=x",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupTestMiniHome(t)
+			DownloadMock = func(src, dst string) error {
+				if src != tc.want {
+					t.Errorf("downloaded %q, want %q", src, tc.want)
+				}
+				return os.WriteFile(dst, []byte("iso"), 0o644)
+			}
+
+			got, err := ISO(tc.iso)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkISO(t, got, "iso")
+		})
+	}
 }
 
 func TestISONextSource(t *testing.T) {

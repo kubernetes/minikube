@@ -262,14 +262,22 @@ func downloadISO(source string, iso Artifact) (string, error) {
 
 // downloadHTTP downloads an http or https ISO URL to dst. The download is
 // verified with the image digest if there is one, or with the .sha256 file if
-// externalChecksum is true.
+// externalChecksum is true. The query string of the URL is kept.
 func downloadHTTP(u *url.URL, iso Artifact, dst string) error {
-	src := u.String()
+	var checksum string
 	switch {
 	case iso.Digests != nil && iso.Digests.Image != "":
-		src += "?checksum=" + iso.Digests.Image
+		checksum = iso.Digests.Image
 	case iso.externalChecksum:
-		src += "?checksum=file:" + u.String() + ".sha256"
+		// Only built-in sources use it, and they have no query string.
+		checksum = "file:" + u.String() + ".sha256"
 	}
-	return download(src, dst)
+
+	src := *u
+	if checksum != "" {
+		q := src.Query()
+		q.Set("checksum", checksum)
+		src.RawQuery = q.Encode()
+	}
+	return download(src.String(), dst)
 }
