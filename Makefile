@@ -287,6 +287,11 @@ iso-prepare-%: buildroot
 	echo $(ISO_VERSION) > deploy/iso/minikube-iso/board/minikube/$*/rootfs-overlay/etc/VERSION
 	cp deploy/iso/minikube-iso/arch/$*/Config.in.tmpl deploy/iso/minikube-iso/Config.in
 	$(MAKE) -C $(BUILD_DIR)/buildroot $(BUILDROOT_OPTIONS) O=$(BUILD_DIR)/buildroot/output-$* minikube_$*_defconfig
+ifeq ($(ISO_EXTERNAL_TOOLCHAIN),1)
+	# Switch after loading the defconfig so 'make source' skips downloads needed
+	# only to build the internal toolchain.
+	deploy/toolchain/config "$*" "$(BUILD_DIR)/buildroot"
+endif
 
 .PHONY: buildroot
 buildroot:
