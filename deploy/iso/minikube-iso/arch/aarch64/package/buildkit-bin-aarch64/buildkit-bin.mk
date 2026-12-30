@@ -4,8 +4,8 @@
 #
 ################################################################################
 
-BUILDKIT_BIN_AARCH64_VERSION = v0.35.1
-BUILDKIT_BIN_AARCH64_COMMIT = 412cc86ad3c4252b82e929f9b1b1ad167376ded8
+BUILDKIT_BIN_AARCH64_VERSION = v0.35.2
+BUILDKIT_BIN_AARCH64_COMMIT = 44bd8481ac316b532d5514834d7796cfcd1f4ec6
 BUILDKIT_BIN_AARCH64_SITE = https://github.com/moby/buildkit/releases/download/$(BUILDKIT_BIN_AARCH64_VERSION)
 BUILDKIT_BIN_AARCH64_SOURCE = buildkit-$(BUILDKIT_BIN_AARCH64_VERSION).linux-arm64.tar.gz
 
