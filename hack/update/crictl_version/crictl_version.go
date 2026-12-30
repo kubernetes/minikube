@@ -53,11 +53,6 @@ var (
 				`CRICTL_VERSION=.*`: `CRICTL_VERSION="{{.Version}}"`,
 			},
 		},
-		"hack/jenkins/linux_integration_tests_none.sh": {
-			Replace: map[string]string{
-				`CRICTL_VERSION=.*`: `CRICTL_VERSION="{{.Version}}"`,
-			},
-		},
 		"hack/prow/integration_none_containerd_linux_x86.sh": {
 			Replace: map[string]string{
 				`CRICTL_VERSION=.*`: `CRICTL_VERSION="{{.Version}}"`,

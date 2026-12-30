@@ -55,7 +55,7 @@ var (
 				`CNI_PLUGINS_VERSION=.*`: `CNI_PLUGINS_VERSION="{{.Version}}"`,
 			},
 		},
-		"hack/jenkins/installers/check_install_cni_plugins.sh": {
+		"hack/prow/installer/check_install_cni_plugins.sh": {
 			Replace: map[string]string{
 				`CNI_PLUGIN_VERSION=.*`: `CNI_PLUGIN_VERSION="{{.Version}}"`,
 			},

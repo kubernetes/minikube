@@ -42,19 +42,9 @@ var (
 				`github.com/medyagh/gopogh/cmd/gopogh@.*`: `github.com/medyagh/gopogh/cmd/gopogh@{{.StableVersion}}`,
 			},
 		},
-		"hack/jenkins/common.ps1": {
-			Replace: map[string]string{
-				`github.com/medyagh/gopogh/cmd/gopogh@.*`: `github.com/medyagh/gopogh/cmd/gopogh@{{.StableVersion}}`,
-			},
-		},
 		"hack/legacy_fill_db/filldb.go": {
 			Replace: map[string]string{
 				`'go install github.com/medyagh/gopogh/cmd/gopogh@.*'`: `'go install github.com/medyagh/gopogh/cmd/gopogh@{{.StableVersion}}'`,
-			},
-		},
-		"hack/jenkins/installers/check_install_gopogh.sh": {
-			Replace: map[string]string{
-				`github.com/medyagh/gopogh/cmd/gopogh@.*`: `github.com/medyagh/gopogh/cmd/gopogh@{{.StableVersion}}`,
 			},
 		},
 		"hack/prow/installer/check_install_gopogh.sh": {

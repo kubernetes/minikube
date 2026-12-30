@@ -32,16 +32,6 @@ const (
 
 var (
 	schema = map[string]update.Item{
-		"hack/jenkins/common.ps1": {
-			Replace: map[string]string{
-				`gotest.tools/gotestsum@.*`: `gotest.tools/gotestsum@{{.StableVersion}}`,
-			},
-		},
-		"hack/jenkins/installers/check_install_gotestsum.sh": {
-			Replace: map[string]string{
-				`gotest.tools/gotestsum@.*`: `gotest.tools/gotestsum@{{.StableVersion}}`,
-			},
-		},
 		"hack/prow/installer/check_install_gotestsum.sh": {
 			Replace: map[string]string{
 				`gotest.tools/gotestsum@.*`: `gotest.tools/gotestsum@{{.StableVersion}}`,
