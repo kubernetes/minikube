@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -384,6 +385,104 @@ func fileDigest(t *testing.T, path string) string {
 		t.Fatalf("failed to read %s: %v", path, err)
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil))
+}
+
+// TestISOOCICached checks that a cached ISO is used for a resolved OCI source
+// without accessing the registry, so minikube can start offline.
+func TestISOOCICached(t *testing.T) {
+	setupTestMiniHome(t)
+	dst := localISOPathFromVersion("v1.40.0")
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dst, []byte("cached"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// The registry does not exist, so accessing it fails the test. url.Parse
+	// makes the scheme lowercase, so both sources are OCI sources.
+	for _, source := range []string{
+		"oci://registry.invalid/minikube/iso",
+		"OCI://registry.invalid/minikube/iso",
+	} {
+		t.Run(source, func(t *testing.T) {
+			iso := Artifact{
+				Version: "v1.40.0",
+				Sources: []string{source},
+				Digests: &Digests{Index: "sha256:" + sha256Hex("index")},
+			}
+			got, err := ISO(iso)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := fileURI(dst); got != want {
+				t.Errorf("ISO() = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// TestISOOCIMissingTag checks that ISO() fails for a --iso-url source without
+// a tag or digest, before accessing the registry or the http downloader.
+func TestISOOCIMissingTag(t *testing.T) {
+	setupTestMiniHome(t)
+	DownloadMock = func(_, _ string) error {
+		t.Fatal("OCI sources must not use the http download")
+		return nil
+	}
+
+	// The repository exists, so only the missing tag can fail the download.
+	iso := Artifact{Sources: []string{testValid.Sources[0]}}
+	got, err := ISO(iso)
+	if err == nil {
+		t.Fatalf("ISO() = %q, want error", got)
+	}
+	if want := "missing tag or digest"; !strings.Contains(err.Error(), want) {
+		t.Errorf("ISO() error = %q, want error containing %q", err, want)
+	}
+}
+
+// TestISOFromRegistry checks that the ISO for the host architecture is pulled
+// from a multi-platform index in a real registry, verified, and cached under
+// the version from the index annotation.
+func TestISOFromRegistry(t *testing.T) {
+	wantDigest, ok := testValid.Digests.Images[runtime.GOARCH]
+	if !ok {
+		t.Skipf("skipping, the test image has no ISO for %s", runtime.GOARCH)
+	}
+	setupTestMiniHome(t)
+
+	source := testValid.Sources[0] + "@" + testValid.Digests.Index
+	got, err := ISO(Artifact{Sources: []string{source}})
+	if err != nil {
+		t.Fatalf("failed to download %s: %v", source, err)
+	}
+
+	isoPath := localISOPathFromVersion(testValid.Version)
+	if want := fileURI(isoPath); got != want {
+		t.Errorf("ISO() = %q, want %q", got, want)
+	}
+
+	if gotDigest := fileDigest(t, isoPath); gotDigest != wantDigest {
+		t.Errorf("ISO digest = %s, want %s", gotDigest, wantDigest)
+	}
+}
+
+// TestISOFromRegistryMissingVersion checks that an index without the version
+// annotation fails, since the cache file cannot be named.
+func TestISOFromRegistryMissingVersion(t *testing.T) {
+	setupTestMiniHome(t)
+
+	source := testInvalid.Sources[0] + "@" + testInvalid.Digests.Index
+	got, err := ISO(Artifact{Sources: []string{source}})
+	if err == nil {
+		t.Fatalf("ISO() = %q, want error", got)
+	}
+
+	const want = `index has no "org.opencontainers.image.version" annotation`
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("ISO() error = %q, want error containing %q", err, want)
+	}
 }
 
 // sha256Hex returns a valid sha256 hex digest for test references.
