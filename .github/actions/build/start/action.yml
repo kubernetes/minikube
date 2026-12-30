@@ -13,24 +13,10 @@ inputs:
   pr_number:
     description: Positive pull request number without leading zeros (e.g. 17000).
     required: true
-  registry:
+  repository:
     description: >-
-      Registry host with an optional numeric port, without a scheme or path
-      (e.g. registry.example.com:5000). Use lowercase letters and digits, with
-      single periods, underscores, or hyphens as separators. Defaults to quay.io.
-    required: false
-  repo:
-    description: >-
-      A single registry namespace (organization or username). Use lowercase
-      letters and digits, with single periods, underscores, or hyphens as
-      separators. Defaults to minikube.
-    required: false
-  image:
-    description: >-
-      Image path without a tag or digest (e.g. build/kicbase). Use one or more
-      slash-separated components, each containing lowercase letters and digits
-      with single periods, underscores, or hyphens as separators.
-      Defaults to build/{target}.
+      registry/namespace/image, without a scheme, tag, or digest. The image may include slashes.
+      Defaults to quay.io/minikube/build/{target}.
     required: false
 outputs:
   pr_number:
@@ -39,9 +25,9 @@ outputs:
   head_sha:
     description: Approved PR head commit.
     value: ${{ steps.pr.outputs.head_sha }}
-  image_ref:
-    description: Validated image reference including the registry, without a tag.
-    value: ${{ steps.input.outputs.image_ref }}
+  repository:
+    description: Validated repository including the registry, without a tag or digest.
+    value: ${{ steps.input.outputs.repository }}
   version:
     description: Build version used as the image tag.
     value: ${{ steps.tag.outputs.version }}
@@ -85,9 +71,7 @@ runs:
       shell: bash -e {0}
       env:
         PR_NUMBER: ${{ inputs.pr_number }}
-        REGISTRY: ${{ inputs.registry || 'quay.io' }}
-        REPO: ${{ inputs.repo || 'minikube' }}
-        IMAGE: ${{ inputs.image || format('build/{0}', inputs.target) }}
+        REPOSITORY: ${{ inputs.repository || format('quay.io/minikube/build/{0}', inputs.target) }}
       run: |
         fail() {
           echo "::error::$1"
@@ -108,23 +92,15 @@ runs:
         # levels separated by '/'.
         component='[a-z0-9]+([._-][a-z0-9]+)*'
 
-        if ! grep -Eqx "${component}(:[0-9]+)?" <<< "$REGISTRY"; then
-          fail "Invalid registry '${REGISTRY}': expected a host[:port], e.g. docker.io"
+        # Require a dotted registry hostname, optionally followed by a port.
+        registry="${component}[.]${component}(:[0-9]+)?"
+        repository_pattern="^${registry}/${component}(/${component})+$"
+        if [[ ! $REPOSITORY =~ $repository_pattern ]]; then
+          fail "Invalid repository: expected registry[:port]/namespace/image without a tag or digest, e.g. quay.io/minikube/build/kicbase"
         fi
 
-        if ! grep -Eqx "${component}" <<< "$REPO"; then
-          fail "Invalid repo '${REPO}': expected one lowercase org or username, e.g. kicbase"
-        fi
-
-        # Image may include multiple path components (not supported by docker.io).
-        if ! grep -Eqx "${component}(/${component})*" <<< "$IMAGE"; then
-          fail "Invalid image '${IMAGE}': expected a lowercase path without a tag, e.g. build"
-        fi
-
-        image_ref="${REGISTRY}/${REPO}/${IMAGE}"
-
-        echo "image_ref=${image_ref}" >> "$GITHUB_OUTPUT"
-        echo "Validated image reference: ${image_ref}"
+        echo "repository=${REPOSITORY}" >> "$GITHUB_OUTPUT"
+        echo "Validated repository: ${REPOSITORY}"
 
     # Export the matrix because strategy.matrix can read job outputs, but not workflow env.
     - name: Export build matrix

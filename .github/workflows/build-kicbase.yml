@@ -8,16 +8,8 @@ on:
         description: "PR number to build and update"
         type: string
         required: true
-      registry:
-        description: "Override registry (blank: vars.KICBASE_REGISTRY or quay.io)"
-        type: string
-        required: false
-      repo:
-        description: "Override registry org or username (blank: vars.KICBASE_REPO or minikube)"
-        type: string
-        required: false
-      image:
-        description: "Override image name (blank: vars.KICBASE_IMAGE or build/kicbase)"
+      repository:
+        description: "Override repository (blank: vars.KICBASE_REPOSITORY or quay.io/minikube/build/kicbase)"
         type: string
         required: false
 
@@ -83,7 +75,7 @@ jobs:
       pull-requests: write
     outputs:
       pr_number: ${{ steps.start.outputs.pr_number }}
-      image_ref: ${{ steps.start.outputs.image_ref }}
+      repository: ${{ steps.start.outputs.repository }}
       build_matrix: ${{ steps.start.outputs.build_matrix }}
       kic_version: ${{ steps.start.outputs.version }}
       head_sha: ${{ steps.start.outputs.head_sha }}
@@ -101,9 +93,7 @@ jobs:
           status_context: ${{ env.STATUS_CONTEXT }}
           matrix: ${{ env.BUILD_MATRIX }}
           pr_number: ${{ inputs.pr_number || github.event.issue.number }}
-          registry: ${{ inputs.registry || vars.KICBASE_REGISTRY }}
-          repo: ${{ inputs.repo || vars.KICBASE_REPO }}
-          image: ${{ inputs.image || vars.KICBASE_IMAGE }}
+          repository: ${{ inputs.repository || vars.KICBASE_REPOSITORY }}
 
   build:
     name: build (${{ matrix.arch }})
@@ -165,7 +155,7 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           provenance: false
           outputs: type=oci,dest=${{ runner.temp }}/kicbase-${{ matrix.arch }}.tar
-          tags: "${{ needs.start.outputs.image_ref }}:${{ needs.start.outputs.kic_version }}"
+          tags: "${{ needs.start.outputs.repository }}:${{ needs.start.outputs.kic_version }}"
           build-args: |
             VERSION_JSON=${{ steps.prep.outputs.version_json }}
             COMMIT_SHA=${{ steps.prep.outputs.commit_sha }}
@@ -200,7 +190,7 @@ jobs:
         id: push
         with:
           pr_number: ${{ needs.start.outputs.pr_number }}
-          image_ref: ${{ needs.start.outputs.image_ref }}
+          repository: ${{ needs.start.outputs.repository }}
           version: ${{ needs.start.outputs.kic_version }}
           architectures: ${{ join(fromJSON(env.BUILD_MATRIX).*.arch, ',') }}
           artifact_template: kicbase-{arch}.tar
