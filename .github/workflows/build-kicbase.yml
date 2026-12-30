@@ -120,18 +120,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout repository
+      - name: Check out the approved PR head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.start.outputs.head_sha }}
           persist-credentials: false
-
-      - name: Check out the approved PR head
-        env:
-          PR_NUMBER: ${{ needs.start.outputs.pr_number }}
-          HEAD_SHA: ${{ needs.start.outputs.head_sha }}
-        run: |
-          git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head"
-          git checkout --detach "${HEAD_SHA}"
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
