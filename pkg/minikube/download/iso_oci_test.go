@@ -20,7 +20,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 
@@ -48,6 +54,42 @@ var testInvalid = build.Artifact{
 	Digests: build.Digests{
 		Index: "sha256:04325e94128cd43d5a52cef51d9093e1473e88eb5d30239a14705e7509aa24be",
 	},
+}
+
+func TestPlatformDescriptor(t *testing.T) {
+	amd64 := ocispec.Descriptor{Digest: "sha256:aaaa", Platform: &ocispec.Platform{OS: "linux", Architecture: "amd64"}}
+	arm64 := ocispec.Descriptor{Digest: "sha256:bbbb", Platform: &ocispec.Platform{OS: "linux", Architecture: "arm64"}}
+	noPlatform := ocispec.Descriptor{Digest: "sha256:cccc"}
+	index := ocispec.Index{Manifests: []ocispec.Descriptor{noPlatform, amd64, arm64}}
+
+	t.Run("valid", func(t *testing.T) {
+		for _, tc := range []struct {
+			os, arch string
+			want     ocispec.Descriptor
+		}{
+			{"linux", "amd64", amd64},
+			{"linux", "arm64", arm64},
+		} {
+			got, err := platformDescriptor(index, tc.os, tc.arch)
+			if err != nil {
+				t.Fatalf("platformDescriptor(%s/%s) failed: %v", tc.os, tc.arch, err)
+			}
+			if got.Digest != tc.want.Digest {
+				t.Errorf("platformDescriptor(%s/%s) = %s, want %s", tc.os, tc.arch, got.Digest, tc.want.Digest)
+			}
+		}
+	})
+
+	t.Run("invalid", func(t *testing.T) {
+		for _, tc := range []struct{ os, arch string }{
+			{"linux", "s390x"},
+			{"darwin", "arm64"},
+		} {
+			if got, err := platformDescriptor(index, tc.os, tc.arch); err == nil {
+				t.Errorf("platformDescriptor(%s/%s) = %s, want error", tc.os, tc.arch, got.Digest)
+			}
+		}
+	})
 }
 
 // TestISOVersion checks that the version annotation must be a semantic
@@ -84,6 +126,59 @@ func TestISOVersion(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestOCIReference checks that downloads from a resolved source are pinned to
+// the index digest, so all sources download the same image.
+func TestOCIReference(t *testing.T) {
+	index := "sha256:" + sha256Hex("index")
+	for _, tc := range []struct {
+		name   string
+		source string
+	}{
+		{"repository", "oci://quay.io/minikube/iso"},
+		// url.Parse makes the scheme lowercase.
+		{"uppercase scheme", "OCI://quay.io/minikube/iso"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u, err := url.Parse(tc.source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := ociReference(u, index)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "quay.io/minikube/iso@" + index; got != want {
+				t.Errorf("ociReference() = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestOCIReferenceInvalid(t *testing.T) {
+	repo := testValid.Sources[0]
+	index := "sha256:" + sha256Hex("index")
+	for _, tc := range []struct {
+		name   string
+		source string
+		index  string
+	}{
+		{"missing index", repo, ""},
+		{"invalid index", repo, "v1.40.0"},
+		{"tagged source", repo + ":" + testValid.Version, index},
+		{"digest in source", repo + "@" + testValid.Digests.Index, index},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u, err := url.Parse(tc.source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := ociReference(u, tc.index); err == nil {
+				t.Errorf("ociReference() = %q, want error", got)
+			}
+		})
+	}
 }
 
 // TestArtifactResolve checks that the version and index digest are resolved
@@ -216,6 +311,79 @@ func TestArtifactResolveInvalid(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestDownloadOCI checks that the ISO for the host architecture is pulled from a
+// resolved source pinned to the index digest, and verified.
+func TestDownloadOCI(t *testing.T) {
+	wantDigest, ok := testValid.Digests.Images[runtime.GOARCH]
+	if !ok {
+		t.Skipf("skipping, the test image has no ISO for %s", runtime.GOARCH)
+	}
+	u, err := url.Parse(testValid.Sources[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	iso := Artifact{
+		Version: testValid.Version,
+		Sources: testValid.Sources,
+		Digests: &Digests{Index: testValid.Digests.Index, Image: wantDigest},
+	}
+	dst := filepath.Join(t.TempDir(), "minikube.iso")
+
+	// Downloading the 10 MiB test ISO takes about 2 seconds.
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	if err := downloadOCI(ctx, u, iso, dst); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileDigest(t, dst); got != wantDigest {
+		t.Errorf("ISO digest = %s, want %s", got, wantDigest)
+	}
+	if _, err := os.Stat(dst + ".download"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("temporary file was not removed: %v", err)
+	}
+}
+
+// TestDownloadOCIImageMismatch checks that nothing is downloaded when the image
+// in the registry does not match the expected image digest.
+func TestDownloadOCIImageMismatch(t *testing.T) {
+	u, err := url.Parse(testValid.Sources[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	iso := Artifact{
+		Version: testValid.Version,
+		Sources: testValid.Sources,
+		Digests: &Digests{Index: testValid.Digests.Index, Image: "sha256:" + sha256Hex("other")},
+	}
+	dst := filepath.Join(t.TempDir(), "minikube.iso")
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if err := downloadOCI(ctx, u, iso, dst); err == nil {
+		t.Fatal("downloadOCI() succeeded with a wrong image digest")
+	}
+	for _, path := range []string{dst, dst + ".download"} {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s exists after a failed download: %v", path, err)
+		}
+	}
+}
+
+// fileDigest returns the sha256 digest of the file at path.
+func fileDigest(t *testing.T, path string) string {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatalf("failed to open %s: %v", path, err)
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		t.Fatalf("failed to read %s: %v", path, err)
+	}
+	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }
 
 // sha256Hex returns a valid sha256 hex digest for test references.
