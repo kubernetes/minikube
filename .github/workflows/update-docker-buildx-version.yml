@@ -35,7 +35,7 @@ jobs:
         timeout-minutes: 1
         id: createPR
         if: ${{ steps.bumpDockerBuildx.outputs.changes != '' }}
-        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03
+        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77
         with:
           token: ${{ secrets.MINIKUBE_BOT_PAT }}
           commit-message: 'ISO: Update docker-buildx from ${{ steps.bumpDockerBuildx.outputs.OLD_VERSION }} to ${{ steps.bumpDockerBuildx.outputs.NEW_VERSION }}'
