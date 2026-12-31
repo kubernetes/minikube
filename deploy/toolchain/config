@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+
+# Configure a loaded ISO defconfig with the toolchain pinned by index digest.
+set -euo pipefail
+
+if [[ $# != 2 ]]; then
+    echo "Usage: $0 <buildroot-arch> <buildroot-dir>" >&2
+    exit 1
+fi
+br_arch=$1
+root=$(cd -- "$2" && pwd)
+case "$br_arch" in
+    x86_64) arch=amd64 ;;
+    aarch64) arch=arm64 ;;
+    *) echo "Unsupported Buildroot architecture: $br_arch" >&2; exit 1 ;;
+esac
+
+metadata=deploy/toolchain/toolchain.json
+repository=$(jq -er '.sources[0] | select(startswith("oci://")) | ltrimstr("oci://")' "$metadata")
+digest=$(jq -r '.digests.index' "$metadata")
+if [[ ! $digest =~ ^sha256:[a-f0-9]{64}$ ]]; then
+    echo "No index digest in $metadata. Request /build-toolchain on the PR." >&2
+    exit 1
+fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+oras pull --platform "linux/$arch" "$repository@$digest" --output "$tmp"
+
+# The SDK is not relocatable. Restore host/ under the original toolchain
+# output tree, separate from the package build's output directory.
+toolchain="$root/toolchain-$br_arch"
+host="$toolchain/host"
+prefix="$br_arch-minikube-linux-gnu"
+
+mkdir -p "$toolchain"
+tar --extract \
+    --gzip \
+    --directory "$toolchain" \
+    --file "$tmp/toolchain-$arch.tar.gz"
+test -x "$host/bin/$prefix-gcc"
+
+output="output-$br_arch"
+config="$root/$output/.config"
+gcc_ver=$(sed -n 's/^BR2_GCC_VERSION_\([0-9][0-9]*\)_X=y$/\1/p' "$config")
+headers_ver=$(sed -n 's/^BR2_PACKAGE_HOST_LINUX_HEADERS_CUSTOM_\([0-9_]*\)=y$/\1/p' "$config")
+if [[ -z $gcc_ver || -z $headers_ver ]]; then
+    echo "Cannot determine GCC or kernel headers version from $config" >&2
+    exit 1
+fi
+
+cat >> "$config" <<EOF
+BR2_TOOLCHAIN_EXTERNAL=y
+BR2_TOOLCHAIN_EXTERNAL_CUSTOM=y
+BR2_TOOLCHAIN_EXTERNAL_PREINSTALLED=y
+BR2_TOOLCHAIN_EXTERNAL_PATH="$host"
+BR2_TOOLCHAIN_EXTERNAL_CUSTOM_PREFIX="$prefix"
+BR2_TOOLCHAIN_EXTERNAL_GCC_${gcc_ver}=y
+BR2_TOOLCHAIN_EXTERNAL_HEADERS_${headers_ver}=y
+BR2_TOOLCHAIN_EXTERNAL_CUSTOM_GLIBC=y
+BR2_TOOLCHAIN_EXTERNAL_CXX=y
+# BR2_TOOLCHAIN_EXTERNAL_INET_RPC is not set
+EOF
+make -C "$root" O="$output" BR2_EXTERNAL=../../deploy/iso/minikube-iso olddefconfig
+grep -Fx "BR2_TOOLCHAIN_EXTERNAL_PATH=\"$host\"" "$config"
