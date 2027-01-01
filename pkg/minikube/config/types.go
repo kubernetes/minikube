@@ -109,6 +109,7 @@ type ClusterConfig struct {
 	VmnetOffloading         bool          // Only used by krunkit driver
 	DNSServers              []netip.Addr  // Static DNS servers for the VM (VM drivers only)
 	MDNS                    bool          // Enable mDNS (.local) resolution via systemd-resolved
+	DNSSearch               []string      // DNS search domains of the cluster nodes, replacing their default ones
 }
 
 // KubernetesConfig contains the parameters used to configure the VM Kubernetes.

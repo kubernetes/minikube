@@ -267,3 +267,18 @@ func TestIsValidIPAddressSlice(t *testing.T) {
 
 	runValidations(t, tests, "dns-servers", IsValidIPAddressSlice)
 }
+
+func TestIsValidDNSSearchSlice(t *testing.T) {
+	var tests = []validationTest{
+		{value: "corp.example.com,eng.example.com", shouldErr: false},
+		{value: "", shouldErr: true},
+		{value: "   ", shouldErr: true},
+		{value: "corp.example.com, eng.example.com", shouldErr: true},
+		{value: " corp.example.com", shouldErr: true},
+		{value: ",corp.example.com", shouldErr: true},
+		{value: "corp.example.com,", shouldErr: true},
+		{value: "corp.example.com,,eng.example.com", shouldErr: true},
+	}
+
+	runValidations(t, tests, "dns-search", IsValidDNSSearchSlice)
+}

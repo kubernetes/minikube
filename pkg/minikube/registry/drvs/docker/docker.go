@@ -96,6 +96,7 @@ func configure(cc config.ClusterConfig, n config.Node) (interface{}, error) {
 		StaticIP:          cc.StaticIP,
 		ListenAddress:     cc.ListenAddress,
 		GPUs:              cc.GPUs,
+		Envs:              kic.DNSSearchEnvs(cc.DNSSearch),
 	}), nil
 }
 

@@ -96,6 +96,18 @@ It also makes sure minikube prints a cert expiration warning to the user.
 
 ## TestTimeout
 
+## TestDNSSearch
+tests the --dns-search flag. It checks that --dns-search
+without a domain is rejected before anything is created, then starts a
+cluster with two DNS search domains and checks the search domains of the
+node and of a new pod, after the first start and again after a stop and a
+plain start. Last, it checks with dry runs that the same domains are
+accepted and that other domains are refused with a warning.
+
+#### validateDNSSearch
+checks that the node searches exactly the given domains
+and that a new pod searches the 3 cluster domains followed by them.
+
 ## TestDockerFlags
 makes sure the --docker-env and --docker-opt parameters are respected
 

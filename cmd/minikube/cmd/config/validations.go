@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	units "github.com/docker/go-units"
+	"k8s.io/minikube/pkg/minikube/config"
 	"k8s.io/minikube/pkg/minikube/constants"
 	"k8s.io/minikube/pkg/minikube/cruntime"
 	"k8s.io/minikube/pkg/minikube/driver"
@@ -163,6 +164,14 @@ func IsValidIPAddressSlice(name, val string) error {
 		if _, err := netip.ParseAddr(s); err != nil {
 			return fmt.Errorf("%s: %q is not a valid IP address", name, s)
 		}
+	}
+	return nil
+}
+
+// IsValidDNSSearchSlice checks that a comma-separated value contains only valid DNS search domains
+func IsValidDNSSearchSlice(name, val string) error {
+	if _, err := config.ValidateDNSSearch(strings.Split(val, ",")); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
 	}
 	return nil
 }
