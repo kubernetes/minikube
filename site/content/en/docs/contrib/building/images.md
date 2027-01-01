@@ -4,7 +4,7 @@ linkTitle: "Building images"
 weight: 6
 ---
 
-Learn how to configure your fork and build test images for kicbase and the Buildroot toolchain.
+Learn how to configure your fork and use GitHub Actions to build kicbase, the Buildroot toolchain, and the minikube ISO for a pull request.
 
 ## Configure your fork
 
@@ -16,8 +16,9 @@ Your fork does not inherit upstream registry credentials, so pushes to the defau
 | --- | --- | --- |
 | Build Kicbase | `KICBASE_REPOSITORY` | `quay.io/minikube/build/kicbase` |
 | Build Toolchain | `TOOLCHAIN_REPOSITORY` | `quay.io/minikube/build/toolchain` |
+| Build ISO | `ISO_REPOSITORY` | `quay.io/minikube/build/iso` |
 
-Use a repository path without a scheme, tag, or digest. This also applies to the manual `repository` override.
+Use a repository path without a scheme, tag, or digest. This also applies to the manual `repository` override. If you publish a toolchain in your fork, make its repository publicly readable: Test Toolchain and Build ISO pull the pinned toolchain without registry credentials.
 
 On the **Secrets** tab, add these repository secrets:
 
@@ -70,7 +71,7 @@ Use this option to test changes to how a workflow handles build comments. GitHub
 
 ## Image details
 
-Both workflows tag PR builds as `<base-version>-<unix-timestamp>-<pr-number>` and record that tag in the OCI index annotation `org.opencontainers.image.version`.
+All three build workflows tag PR builds as `<base-version>-<unix-timestamp>-<pr-number>` and record that tag in the OCI index annotation `org.opencontainers.image.version`.
 
 ### kicbase
 
@@ -105,7 +106,27 @@ The toolchain packages the prebuilt Buildroot compiler and related tools used to
 | Build comment | `/build-toolchain` |
 | PR status | `Build / Toolchain` |
 
-After publishing the image, the workflow updates `deploy/toolchain/toolchain.json` in the PR.
+After publishing the toolchain, the workflow updates `deploy/toolchain/toolchain.json` in the PR with the OCI index digest and the toolchain input hash for each architecture.
+
+### minikube ISO
+
+<!-- TODO: Link build-iso.yml and pkg/minikube/build/iso.json to their GitHub sources on upstream master after merge. -->
+
+Minikube uses the ISO to boot Kubernetes nodes with VM drivers. Build ISO builds for `amd64` and `arm64` using the pinned Buildroot toolchain rather than compiling a new one. For local builds, see [Building the minikube ISO](../iso).
+
+| Detail | minikube ISO |
+| --- | --- |
+| Format | ISO file (`.iso`) per architecture, published as an OCI artifact |
+| OCI artifact type | `application/vnd.io.k8s.minikube.iso.v1` |
+| Base version | Semantic version with a `v` prefix, e.g. `v1.39.0` |
+| Version file | `VERSION` at the repository root |
+| Build workflow | Build ISO (`.github/workflows/build-iso.yml`) |
+| Build comment | `/build-iso` |
+| PR status | `Build / ISO` |
+
+Before building, the workflow checks that the pinned toolchain matches the PR's toolchain inputs for each architecture. If those inputs haven't changed, run Build ISO directly. If they have changed, run Build Toolchain for the same PR first. Wait for it to update the pin and for the Test Toolchain checks to pass on the updated PR head, then run Build ISO.
+
+After publishing the ISO files, the workflow updates `pkg/minikube/build/iso.json` in the PR.
 
 ## Testing the toolchain
 
