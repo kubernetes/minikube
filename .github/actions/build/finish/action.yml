@@ -220,7 +220,7 @@ runs:
 
         attempt_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}"
         gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body-file - <<EOF
-        ${emoji} Hey @${GITHUB_ACTOR}, ${TARGET} [run ${GITHUB_RUN_NUMBER}#${GITHUB_RUN_ATTEMPT}](${attempt_url}) ${result} for ${START_HEAD_SHA}
+        ${emoji} Hey @${GITHUB_ACTOR}, **${GITHUB_WORKFLOW}** [run ${GITHUB_RUN_NUMBER}#${GITHUB_RUN_ATTEMPT}](${attempt_url}) ${result} for ${START_HEAD_SHA}
 
         ${details}
         EOF

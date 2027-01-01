@@ -303,7 +303,6 @@ runs:
       shell: bash -e {0}
       env:
         GH_TOKEN: ${{ github.token }}
-        TARGET: ${{ inputs.target }}
         PR_NUMBER: ${{ steps.input.outputs.pr_number || github.event.issue.number }}
         HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
         STATUS_OUTCOME: ${{ steps.status.outcome }}
@@ -318,7 +317,7 @@ runs:
         fi
 
         attempt_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}"
-        body="${emoji} Hey @${GITHUB_ACTOR}, ${TARGET} [run ${GITHUB_RUN_NUMBER}#${GITHUB_RUN_ATTEMPT}](${attempt_url}) ${result}${HEAD_SHA:+ for ${HEAD_SHA}}"
+        body="${emoji} Hey @${GITHUB_ACTOR}, **${GITHUB_WORKFLOW}** [run ${GITHUB_RUN_NUMBER}#${GITHUB_RUN_ATTEMPT}](${attempt_url}) ${result}${HEAD_SHA:+ for ${HEAD_SHA}}"
         if [ "${STATUS_OUTCOME}" != success ]; then
           details="${ERROR:-Check the logs in the linked run for more details.}"
           body="${body}
