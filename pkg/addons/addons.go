@@ -74,8 +74,13 @@ func RunCallbacks(cc *config.ClusterConfig, name string, value string, options *
 		return fmt.Errorf("%s is not a valid addon", name)
 	}
 
+	callbackRunner := invoke
+	if value != "true" {
+		callbackRunner = invokeAll
+	}
+
 	// Run any additional validations for this property
-	if err := invoke(cc, name, value, a.validations, options); err != nil {
+	if err := callbackRunner(cc, name, value, a.validations, options); err != nil {
 		if errors.Is(err, ErrSkipThisAddon) {
 			return err
 		}
@@ -85,7 +90,7 @@ func RunCallbacks(cc *config.ClusterConfig, name string, value string, options *
 	preStartMessages(name, value)
 
 	// Run any callbacks for this property
-	if err := invoke(cc, name, value, a.callbacks, options); err != nil {
+	if err := callbackRunner(cc, name, value, a.callbacks, options); err != nil {
 		if errors.Is(err, ErrSkipThisAddon) {
 			return err
 		}
@@ -214,7 +219,7 @@ func SetAndSave(profile string, name string, value string, options *run.CommandO
 }
 
 // Runs all the validation or callback functions and collects errors
-func invoke(cc *config.ClusterConfig, name string, value string, fns []setFn, options *run.CommandOptions) error {
+func invokeAll(cc *config.ClusterConfig, name string, value string, fns []setFn, options *run.CommandOptions) error {
 	var errs []error
 	for _, fn := range fns {
 		err := fn(cc, name, value, options)
@@ -227,6 +232,17 @@ func invoke(cc *config.ClusterConfig, name string, value string, fns []setFn, op
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("%v", errs)
+	}
+	return nil
+}
+
+// invoke runs validation or callback functions and returns on the first error.
+func invoke(cc *config.ClusterConfig, name string, value string, fns []setFn, options *run.CommandOptions) error {
+	for _, fn := range fns {
+		err := fn(cc, name, value, options)
+		if err != nil {
+			return err
+		}
 	}
 	return nil
 }
