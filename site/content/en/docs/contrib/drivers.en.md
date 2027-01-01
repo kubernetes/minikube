@@ -10,24 +10,19 @@ This document is written for contributors who are familiar with minikube, who wo
 
 This document discusses how to modify minikube, so that this driver may be used by `minikube start --driver=<new_driver>`.
 
-## Builtin vs External Drivers
+## Built-in drivers
 
-Most drivers are built-in: they are included into minikube as a code dependency, so no further
-installation is required. There are two primary cases you may want to use an external driver:
-
-- The driver has a code dependency which minikube should not rely on due to platform incompatibilities (kvm2) or licensing
-- The driver needs to run with elevated permissions
-
-External drivers are instantiated by executing a command `docker-machine-driver-<name>`, which begins an RPC server which minikube will talk to.
+Drivers are included in minikube as code dependencies and registered with an initializer.
+Platform-specific drivers use Go build tags to include their implementation only on supported systems.
 
 ### Integrating a driver
 
-The integration process is effectively 3 steps.
+The integration process has two steps.
 
-1. Create a driver shim within `k8s.io/minikube/pkg/minikube/drivers`
+1. Create a driver shim within `k8s.io/minikube/pkg/minikube/registry/drvs`
    - Add Go build tag for the supported operating systems
    - Define the driver metadata to register in `DriverDef`
-2. Add import in `pkg/minikube/cluster/default_drivers.go` so that the driver may be included by the minikube build process.
+2. Add an import in `pkg/minikube/registry/drvs/init.go` so that the driver may be included by the minikube build process.
 
 ### The driver shim
 
@@ -38,17 +33,14 @@ The primary duty of the driver shim is to register a VM driver with minikube, an
 The docs on registry are available here: <https://pkg.go.dev/k8s.io/minikube/pkg/minikube/registry>
 
 [DriverDef](https://pkg.go.dev/k8s.io/minikube/pkg/minikube/registry#DriverDef) is the main
-struct to define a driver metadata. Essentially, you need to define 4 things at most, which is
-pretty simple once you understand your driver well:
+struct to define driver metadata. The core fields are:
 
 - Name: unique name of the driver, it will be used as the unique ID in registry and as
 `--driver` option in minikube command
 
-- Builtin: `true` if the driver should be builtin to minikube (preferred). `false` otherwise.
-
-- ConfigCreator: how to translate a minikube config to driver config. The driver config will be persistent
+- Config: how to translate a minikube config to driver config. The driver config will be persistent
 on your `$USER/.minikube` directory. Most likely the driver config is the driver itself.
 
-- DriverCreator: Only needed when driver is builtin, to instantiate the driver instance.
+- Init: instantiate the driver instance.
 
 Any Questions: please ping your friend [@anfernee](https://github.com/anfernee) or the #minikube Slack channel.
