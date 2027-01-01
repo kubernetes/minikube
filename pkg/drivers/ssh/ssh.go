@@ -35,8 +35,11 @@ import (
 	"k8s.io/minikube/pkg/libmachine/log"
 	"k8s.io/minikube/pkg/libmachine/mcnutils"
 	"k8s.io/minikube/pkg/libmachine/state"
+	"k8s.io/minikube/pkg/minikube/bootstrapper/bsutil/kverify"
 	"k8s.io/minikube/pkg/minikube/command"
+	"k8s.io/minikube/pkg/minikube/constants"
 	"k8s.io/minikube/pkg/minikube/cruntime"
+	"k8s.io/minikube/pkg/minikube/kubeconfig"
 	"k8s.io/minikube/pkg/minikube/sysinit"
 )
 
@@ -180,7 +183,24 @@ func (d *Driver) GetState() (state.State, error) {
 		return state.Stopped, nil
 	}
 
-	return state.Running, nil
+	hostname, port, err := kubeconfig.Endpoint(d.MachineName, "")
+	if err != nil {
+		klog.Warningf("unable to get port: %v", err)
+		port = constants.APIServerPort
+	}
+
+	// Confusing logic, as libmachine.Stop will loop until the state == Stopped
+	ast, err := kverify.APIServerStatus(d.exec, hostname, port)
+	if err != nil {
+		return ast, err
+	}
+
+	// If the apiserver is up, we'll claim to be up.
+	if ast == state.Paused || ast == state.Running {
+		return state.Running, nil
+	}
+
+	return kverify.ServiceStatus(d.exec, "kubelet"), nil
 }
 
 // Start a host
