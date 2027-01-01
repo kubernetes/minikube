@@ -197,9 +197,9 @@ func parseMemFree(s string) (int64, error) {
 	//             total        used        free      shared  buff/cache   available
 	//Mem:           1987         706         194           1        1086        1173
 	//Swap:             0           0           0
-	outlines := strings.Split(s, "\n")
-	l := len(outlines)
-	for _, line := range outlines[1 : l-1] {
+	// Skip the header line. The output is empty if the command failed.
+	outlines := strings.Split(strings.TrimSpace(s), "\n")
+	for _, line := range outlines[1:] {
 		parsedLine := strings.Fields(line)
 		if len(parsedLine) < 7 {
 			continue
@@ -220,9 +220,9 @@ func parseMemFree(s string) (int64, error) {
 func parseDiskFree(s string) (int64, error) {
 	// Filesystem     1M-blocks  Used Available Use% Mounted on
 	// /dev/sda1          39643  3705     35922  10% /
-	outlines := strings.Split(s, "\n")
-	l := len(outlines)
-	for _, line := range outlines[1 : l-1] {
+	// Skip the header line. The output is empty if the command failed.
+	outlines := strings.Split(strings.TrimSpace(s), "\n")
+	for _, line := range outlines[1:] {
 		parsedLine := strings.Fields(line)
 		if len(parsedLine) < 6 {
 			continue
