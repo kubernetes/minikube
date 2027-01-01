@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"k8s.io/klog/v2"
+	"k8s.io/minikube/pkg/drivers/ssh"
 	"k8s.io/minikube/pkg/libmachine"
 	"k8s.io/minikube/pkg/libmachine/host"
 	"k8s.io/minikube/pkg/libmachine/state"
@@ -60,6 +61,10 @@ func fixHost(api libmachine.API, cc *config.ClusterConfig, n *config.Node) (*hos
 		return h, fmt.Errorf("error loading existing host. Please try running [minikube delete], then run [minikube start] again: %w", err)
 	}
 	defer postStartValidations(h, cc.Driver)
+
+	if err := syncSSHDriverConfig(api, h, cc, n); err != nil {
+		return h, err
+	}
 
 	driverName := h.Driver.DriverName()
 
@@ -100,6 +105,30 @@ func fixHost(api libmachine.API, cc *config.ClusterConfig, n *config.Node) (*hos
 	}
 
 	return h, nil
+}
+
+func syncSSHDriverConfig(api libmachine.API, h *host.Host, cc *config.ClusterConfig, n *config.Node) error {
+	sshDrv, ok := h.Driver.(*ssh.Driver)
+	if !ok {
+		return nil
+	}
+	changed := false
+	if cc.SSHUser != "" && sshDrv.SSHUser != cc.SSHUser {
+		sshDrv.SSHUser = cc.SSHUser
+		changed = true
+	}
+	if cc.SSHIPAddress != "" && sshDrv.IPAddress != cc.SSHIPAddress {
+		sshDrv.IPAddress = cc.SSHIPAddress
+		changed = true
+	}
+	if cc.SSHPort != 0 && sshDrv.SSHPort != cc.SSHPort {
+		sshDrv.SSHPort = cc.SSHPort
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	return saveHost(api, h, cc, n)
 }
 
 func recreateIfNeeded(api libmachine.API, cc *config.ClusterConfig, n *config.Node, h *host.Host) (*host.Host, error) {

@@ -30,6 +30,7 @@ import (
 	"k8s.io/minikube/pkg/minikube/run"
 
 	"github.com/spf13/viper"
+	"k8s.io/minikube/pkg/drivers/ssh"
 	"k8s.io/minikube/pkg/libmachine/drivers"
 	"k8s.io/minikube/pkg/libmachine/host"
 	"k8s.io/minikube/pkg/libmachine/provision"
@@ -468,5 +469,64 @@ func TestGuestClockDelta(t *testing.T) {
 	}
 	if got < (-1 * time.Second) {
 		t.Errorf("unexpectedly negative delta (remote too far behind): %s", got)
+	}
+}
+
+func TestSyncSSHDriverConfig(t *testing.T) {
+	tests.MakeTempDir(t)
+
+	sshDrv := ssh.NewDriver(ssh.Config{MachineName: "ssh-test"})
+	sshDrv.SSHUser = "root"
+	sshDrv.IPAddress = "10.0.0.1"
+	sshDrv.SSHPort = 22
+
+	h := &host.Host{
+		Name:       "ssh-test",
+		DriverName: driver.SSH,
+		Driver:     sshDrv,
+	}
+
+	api := tests.NewMockAPI(t)
+	if err := api.Save(h); err != nil {
+		t.Fatalf("save initial host: %v", err)
+	}
+
+	api.SaveCalled = false
+	cc := config.ClusterConfig{
+		Name:         "ssh-test",
+		Driver:       driver.SSH,
+		SSHIPAddress: "10.0.0.2",
+		SSHUser:      "vrubiolo",
+		SSHPort:      2222,
+	}
+	n := config.Node{Name: "ssh-test"}
+
+	if err := syncSSHDriverConfig(api, h, &cc, &n); err != nil {
+		t.Fatalf("syncSSHDriverConfig: %v", err)
+	}
+
+	if !api.SaveCalled {
+		t.Fatalf("expected api.Save to be called when SSH driver config changed")
+	}
+	if got := h.Driver.GetSSHUsername(); got != "vrubiolo" {
+		t.Fatalf("GetSSHUsername() = %q, want %q", got, "vrubiolo")
+	}
+	if got, _ := h.Driver.GetIP(); got != "10.0.0.2" {
+		t.Fatalf("GetIP() = %q, want %q", got, "10.0.0.2")
+	}
+	if got, _ := h.Driver.GetSSHPort(); got != 2222 {
+		t.Fatalf("GetSSHPort() = %d, want %d", got, 2222)
+	}
+	if n.IP != "10.0.0.2" {
+		t.Fatalf("node IP = %q, want %q", n.IP, "10.0.0.2")
+	}
+
+	// Second call with matching config should be a no-op.
+	api.SaveCalled = false
+	if err := syncSSHDriverConfig(api, h, &cc, &n); err != nil {
+		t.Fatalf("syncSSHDriverConfig no-op: %v", err)
+	}
+	if api.SaveCalled {
+		t.Fatalf("expected api.Save not to be called when SSH driver config is unchanged")
 	}
 }
