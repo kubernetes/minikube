@@ -112,12 +112,14 @@ type Mount struct {
 
 // ParseMountString parses a mount string of format:
 // '[host-path:]container-path[:<options>]' The comma-delimited 'options' are
-// [rw|ro], [Z], [srhared|rslave|rprivate].
+// [rw|ro], [Z], [rshared|rslave|rprivate|private].
 func ParseMountString(spec string) (m Mount, err error) {
 	f := strings.Split(spec, ":")
 	fields := f
+	// A lowercase letter can also name a volume, as in a:/data:ro, so it is a
+	// drive only when an absolute container path follows the host path.
 	// suppressing err is safe here since the regex will always compile
-	windows, _ := regexp.MatchString(`^[A-Z]:\\*`, spec)
+	windows, _ := regexp.MatchString(`^([A-Z]:|[a-z]:[^:]*:/)`, spec)
 	if windows {
 		// Recreate the host path that got split above since
 		// Windows paths look like C:\path
@@ -143,7 +145,7 @@ func ParseMountString(spec string) (m Mount, err error) {
 				m.Propagation = MountPropagationHostToContainer
 			case "rshared":
 				m.Propagation = MountPropagationBidirectional
-			case "private":
+			case "private", "rprivate":
 				m.Propagation = MountPropagationNone
 			default:
 				err = fmt.Errorf("unknown mount option: '%s'", opt)
