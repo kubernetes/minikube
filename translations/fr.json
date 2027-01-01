@@ -688,6 +688,7 @@
 	"The control-plane node {{.name}} host is not running (will try others): state={{.state}}": "L'hôte du nœud du plan de contrôle {{.name}} n'est pas en cours d'exécution (il en essaiera d'autres) : state={{.state}}",
 	"The control-plane node {{.name}} host is not running: state={{.state}}": "L'hôte du nœud du plan de contrôle {{.name}} n'est pas en cours d'exécution : state={{.state}}",
 	"The cri socket path to be used.": "Le chemin de socket cri à utiliser.",
+	"The docker container runtime is deprecated and will be removed in a future release. Recommend using the default runtime: containerd (--container-runtime=containerd)": "",
 	"The docker-env command is incompatible with multi-node clusters. Use the 'registry' add-on: https://minikube.sigs.k8s.io/docs/handbook/registry/": "La commande docker-env est incompatible avec les clusters multi-nœuds. Utilisez le module 'registry' : https://minikube.sigs.k8s.io/docs/handbook/registry/",
 	"The driver '{{.driver}}' is not supported on {{.os}}/{{.arch}}": "Le pilote \"{{.driver}}\" n'est pas compatible avec {{.os}}/{{.arch}}.",
 	"The existing \"{{.name}}\" cluster was created using the \"{{.old}}\" driver, which is incompatible with requested \"{{.new}}\" driver.": "Le cluster \"{{.name}}\" existant a été créé à l'aide du pilote \"{{.old}}\", qui est incompatible avec le pilote \"{{.new}}\" demandé.",

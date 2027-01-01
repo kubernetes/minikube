@@ -688,6 +688,7 @@
 	"The control-plane node {{.name}} host is not running (will try others): state={{.state}}": "控制平面节点 {{.name}} 主机未运行（将尝试其他节点）：状态={{.state}}",
 	"The control-plane node {{.name}} host is not running: state={{.state}}": "",
 	"The cri socket path to be used.": "需要使用的 cri 套接字路径。",
+	"The docker container runtime is deprecated and will be removed in a future release. Recommend using the default runtime: containerd (--container-runtime=containerd)": "",
 	"The docker-env command is incompatible with multi-node clusters. Use the 'registry' add-on: https://minikube.sigs.k8s.io/docs/handbook/registry/": "",
 	"The driver '{{.driver}}' is not supported on {{.os}}/{{.arch}}": "{{.os}} 不支持驱动程序“{{.driver}}/{{.arch}}”",
 	"The existing \"{{.name}}\" cluster was created using the \"{{.old}}\" driver, which is incompatible with requested \"{{.new}}\" driver.": "",

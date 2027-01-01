@@ -688,6 +688,7 @@
 	"The control-plane node {{.name}} host is not running (will try others): state={{.state}}": "Хост вузла {{.name}} панелі управління не працює (буде спробувано інші): state={{.state}}",
 	"The control-plane node {{.name}} host is not running: state={{.state}}": "Хост вузла {{.name}} панелі управління не працює: state={{.state}}",
 	"The cri socket path to be used.": "Шлях до сокета cri, який буде використовуватися",
+	"The docker container runtime is deprecated and will be removed in a future release. Recommend using the default runtime: containerd (--container-runtime=containerd)": "",
 	"The docker-env command is incompatible with multi-node clusters. Use the 'registry' add-on: https://minikube.sigs.k8s.io/docs/handbook/registry/": "Команда docker-env несумісна з багатовузловими кластерами. Використовуйте надбудову 'registry': https://minikube.sigs.k8s.io/docs/handbook/registry/",
 	"The driver '{{.driver}}' is not supported on {{.os}}/{{.arch}}": "Драйвер '{{.driver}}' не підтримується в {{.os}}/{{.arch}}",
 	"The existing \"{{.name}}\" cluster was created using the \"{{.old}}\" driver, which is incompatible with requested \"{{.new}}\" driver.": "Поточний кластер \"{{.name}}\" був створений з використанням драйвера \"{{.old}}\", який не сумісний із запитуваним драйвером \"{{.new}}\".",
