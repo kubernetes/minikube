@@ -149,6 +149,7 @@ spec:
                 fieldPath: status.podIP
         resources: {}
 " | kubectl apply -f -
+kubectl rollout status deployment/echo
 ```
 
 Next, we will create routing configuration to proxy `/echo` requests to the echo server:

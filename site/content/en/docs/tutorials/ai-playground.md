@@ -166,9 +166,7 @@ increase `count` to run more pods using the GPU.
 Wait until the generic-device-plugin DaemonSet is available:
 
 ```shell
-% kubectl get daemonset generic-device-plugin -n kube-system -w
-NAME                    DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR   AGE
-generic-device-plugin   1         1         1       1            1           <none>          45s
+kubectl rollout status daemonset/generic-device-plugin -n kube-system
 ```
 
 ## Deploying the granite model
@@ -240,9 +238,7 @@ EOF
 Wait until the deployment is available:
 
 ```shell
-% kubectl get deploy granite
-NAME      READY   UP-TO-DATE   AVAILABLE   AGE
-granite   1/1     1            1           8m17s
+kubectl rollout status deployment/granite
 ```
 
 Check the granite service:
@@ -321,10 +317,8 @@ EOF
 
 Wait until the deployment is available:
 
-```
-% kubectl get deploy tinyllama
-NAME        READY   UP-TO-DATE   AVAILABLE   AGE
-tinyllama   1/1     1            1           9m14s
+```shell
+kubectl rollout status deployment/tinyllama
 ```
 
 Check the tinyllama service:
@@ -412,9 +406,7 @@ configure it using the Admin Panel.
 Wait until the deployment is available:
 
 ```shell
-% kubectl get deploy open-webui
-NAME         READY   UP-TO-DATE   AVAILABLE   AGE
-open-webui   1/1     1            1           69s
+kubectl rollout status deployment/open-webui
 ```
 
 ## Interacting with the models
