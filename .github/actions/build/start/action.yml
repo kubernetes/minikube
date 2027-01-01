@@ -267,10 +267,12 @@ runs:
           fail "Failed to read VERSION at ${HEAD_SHA}"
         fi
 
-        # Require SemVer without prerelease or build metadata.
+        # Allow SemVer prereleases, but not build metadata (invalid in image tags).
         number='(0|[1-9][0-9]*)'
-        if [[ ! "$version" =~ ^v${number}\.${number}\.${number}$ ]]; then
-          fail "Invalid VERSION at ${HEAD_SHA}: expected vMAJOR.MINOR.PATCH"
+        identifier="(${number}|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)"
+        prerelease="(-${identifier}(\\.${identifier})*)?"
+        if [[ ! "$version" =~ ^v${number}\.${number}\.${number}${prerelease}$ ]]; then
+          fail "Invalid VERSION at ${HEAD_SHA}: expected vMAJOR.MINOR.PATCH with an optional prerelease"
         fi
 
         tag="${version}-$(date +%s)-${PR_NUMBER}"

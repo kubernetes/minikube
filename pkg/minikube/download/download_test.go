@@ -32,6 +32,7 @@ import (
 	"k8s.io/minikube/pkg/minikube/constants"
 	"k8s.io/minikube/pkg/minikube/detect"
 	"k8s.io/minikube/pkg/minikube/localpath"
+	"k8s.io/minikube/pkg/version"
 )
 
 // Force download tests to run in serial.
@@ -82,16 +83,16 @@ func TestKicbaseArtifact(t *testing.T) {
 		{
 			name: "release",
 			input: build.Artifact{
-				Version: "v1.40.0",
+				Version: version.GetVersion(),
 				Sources: []string{releasePrimary, releaseSecondary},
 				Digests: releaseDigests,
 			},
 			want: Artifact{
-				Version: "v1.40.0",
+				Version: version.GetVersion(),
 				Sources: []string{
 					releasePrimary,
 					releaseSecondary,
-					kicbaseTarballURL("v1.40.0"),
+					kicbaseTarballURL(version.GetVersion()),
 				},
 				Digests: &Digests{
 					Index: index,
@@ -119,7 +120,7 @@ func TestGHKicbaseTarballToCache(t *testing.T) {
 			return nil
 		}
 		artifact := build.Artifact{
-			Version: "v1.40.0",
+			Version: version.GetVersion(),
 			Sources: []string{
 				"oci://quay.io/minikube/kicbase",
 				"oci://docker.io/minikube/kicbase",
@@ -130,10 +131,10 @@ func TestGHKicbaseTarballToCache(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := "quay.io/minikube/kicbase:v1.40.0"; got != want {
+		if want := "quay.io/minikube/kicbase:" + version.GetVersion(); got != want {
 			t.Errorf("image reference = %q, want %q", got, want)
 		}
-		if want := filepath.Join(detect.KICCacheDir(), "kicbase_v1.40.0.tar"); cachePath != want {
+		if want := filepath.Join(detect.KICCacheDir(), "kicbase_"+version.GetVersion()+".tar"); cachePath != want {
 			t.Errorf("download destination = %q, want %q", cachePath, want)
 		}
 	})
@@ -155,19 +156,21 @@ func TestGHKicbaseTarballToCache(t *testing.T) {
 	})
 }
 
-func TestHasKicbaseRelease(t *testing.T) {
+func TestMatchesKicbaseRelease(t *testing.T) {
 	for _, tc := range []struct {
-		version string
-		want    bool
+		image, release string
+		want           bool
 	}{
-		{"v1.39.0", true},
-		{"v1.39.0-1797875850-24318", false},
-		{"v1.39.0-beta.0", false},
-		{"v1.39.0+build", false},
-		{"", false},
+		{"v1.39.0", "v1.39.0", true},
+		{"v1.40.0-beta.0", "v1.40.0-beta.0", true},
+		{"v1.39.0-1797875850-24318", "v1.39.0", false},
+		{"v1.40.0-beta.0-1797875850-24318", "v1.40.0-beta.0", false},
+		{"v1.39.0", "v1.40.0", false},
+		{"v1.39.0+build", "v1.39.0+build", false},
+		{"", "", false},
 	} {
-		if got := HasKicbaseRelease(tc.version); got != tc.want {
-			t.Errorf("HasKicbaseRelease(%q) = %t, want %t", tc.version, got, tc.want)
+		if got := matchesKicbaseRelease(tc.image, tc.release); got != tc.want {
+			t.Errorf("matchesKicbaseRelease(%q, %q) = %t, want %t", tc.image, tc.release, got, tc.want)
 		}
 	}
 }

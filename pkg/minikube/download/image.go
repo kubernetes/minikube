@@ -245,11 +245,14 @@ func KicbaseArtifact(artifact build.Artifact) Artifact {
 	}
 }
 
-// HasKicbaseRelease reports whether the version qualifies for a release
-// tarball download: it must be non-empty and have no suffix.
-// It does not check GitHub for the asset.
+// HasKicbaseRelease reports whether a validated artifact belongs to this
+// release. PR images carry an extra timestamp and PR number, even for betas.
 func HasKicbaseRelease(kicBaseVersion string) bool {
-	return kicBaseVersion != "" && !strings.ContainsAny(kicBaseVersion, "-+")
+	return matchesKicbaseRelease(kicBaseVersion, version.GetVersion())
+}
+
+func matchesKicbaseRelease(image, release string) bool {
+	return image != "" && image == release && !strings.Contains(image, "+")
 }
 
 func kicbaseTarballURL(kicBaseVersion string) string {
