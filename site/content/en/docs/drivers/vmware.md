@@ -14,7 +14,7 @@ The vmware driver supports virtualization across all VMware based hypervisors.
 {{% readfile file="/docs/drivers/includes/vmware_macos_usage.inc" %}}
 {{% /mactab %}}
 {{% linuxtab %}}
-No documentation is available yet.
+{{% readfile file="/docs/drivers/includes/vmware_linux_usage.inc" %}}
 {{% /linuxtab %}}
 {{% windowstab %}}
 {{% readfile file="/docs/drivers/includes/vmware_windows_usage.inc" %}} 
