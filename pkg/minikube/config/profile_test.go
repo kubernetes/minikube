@@ -17,6 +17,7 @@ limitations under the License.
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -79,6 +80,38 @@ func TestListProfiles(t *testing.T) {
 
 	if err != nil {
 		t.Errorf("error listing profiles %v", err)
+	}
+}
+
+func TestProfilesFromNamesKubeconfig(t *testing.T) {
+	home := filepath.Join("testdata", "profile", ".minikube")
+	for _, tc := range []struct {
+		name, config, wantContext string
+	}{
+		{"invalid", "not: [valid", ""},
+		{"missing", "", ""},
+		{"valid", "apiVersion: v1\nkind: Config\ncurrent-context: p2_newformat\n", "p2_newformat"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config")
+			if tc.config != "" {
+				if err := os.WriteFile(path, []byte(tc.config), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			valid, invalid, err := profilesFromNames([]string{"p1", "p2_newformat", "p3_empty"}, "p1", path, home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(valid) != 2 || len(invalid) != 1 || invalid[0].Name != "p3_empty" {
+				t.Fatalf("unexpected profiles: valid=%v invalid=%v", valid, invalid)
+			}
+			for _, p := range valid {
+				if p.Active != (p.Name == "p1") || p.ActiveKubeContext != (p.Name == tc.wantContext) {
+					t.Errorf("%s: active=%t, active context=%t", p.Name, p.Active, p.ActiveKubeContext)
+				}
+			}
+		})
 	}
 }
 

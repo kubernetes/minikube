@@ -30,6 +30,7 @@ import (
 	"k8s.io/minikube/pkg/drivers/kic/oci"
 	"k8s.io/minikube/pkg/minikube/kubeconfig"
 	"k8s.io/minikube/pkg/minikube/localpath"
+	"k8s.io/minikube/pkg/minikube/out"
 	"k8s.io/minikube/pkg/util/lock"
 )
 
@@ -202,9 +203,14 @@ func ListProfiles(miniHome ...string) (validPs []*Profile, inValidPs []*Profile,
 		pDirs = append(pDirs, cs...)
 	}
 
-	activeKubeContext, err := kubeconfig.GetCurrentContext(kubeconfig.PathFromEnv())
+	return profilesFromNames(pDirs, activeP, kubeconfig.PathFromEnv(), miniHome...)
+}
+
+func profilesFromNames(pDirs []string, activeP, kubeconfigPath string, miniHome ...string) (validPs, inValidPs []*Profile, err error) {
+	activeKubeContext, err := kubeconfig.GetCurrentContext(kubeconfigPath)
 	if err != nil {
-		return nil, nil, err
+		out.WarningT("Unable to read kubeconfig {{.path}}. Listing profiles without an active Kubernetes context.", out.V{"path": kubeconfigPath})
+		activeKubeContext = ""
 	}
 	nodeNames := map[string]bool{}
 	for _, n := range removeDupes(pDirs) {
