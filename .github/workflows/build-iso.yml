@@ -150,14 +150,33 @@ jobs:
 
       # Use br_arch (x86_64/aarch64) for Make targets, not arch (amd64/arm64).
       # The latter are artifact names; the Make aliases can trigger a second build.
-      - name: Build ISO with the pinned toolchain
+      - name: Prepare ISO with the pinned toolchain
         shell: bash -e -o pipefail {0}
         env:
           ISO_VERSION: ${{ needs.start.outputs.version }}
         run: |
-          make minikube-iso-${{ matrix.br_arch }} ISO_EXTERNAL_TOOLCHAIN=1 ISO_VERSION="$ISO_VERSION" 2>&1 \
-            | tee "$BUILD_LOG" \
-            | grep --line-buffered -E '>>>'
+          make iso-prepare-${{ matrix.br_arch }} ISO_EXTERNAL_TOOLCHAIN=1 ISO_VERSION="$ISO_VERSION" 2>&1 \
+            | tee "$BUILD_LOG"
+
+      - name: Prefetch ISO sources
+        shell: bash -e -o pipefail {0}
+        run: |
+          make iso-source-${{ matrix.br_arch }} 2>&1 \
+            | tee -a "$BUILD_LOG" \
+            | awk '/>>>/ { print; fflush() }'
+
+      - name: Build auto-pause
+        shell: bash -e -o pipefail {0}
+        run: |
+          make out/auto-pause-${{ matrix.br_arch }} 2>&1 \
+            | tee -a "$BUILD_LOG"
+
+      - name: Build ISO
+        shell: bash -e -o pipefail {0}
+        run: |
+          make iso-build-${{ matrix.br_arch }} 2>&1 \
+            | tee -a "$BUILD_LOG" \
+            | awk '/>>>/ { print; fflush() }'
 
       - name: Upload ISO
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
