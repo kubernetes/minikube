@@ -43,6 +43,8 @@ func StopHost(api libmachine.API, machineName string) error {
 	}
 
 	out.Step(style.Stopping, `Stopping node "{{.name}}"  ...`, out.V{"name": machineName})
+	// Even a failed stop can release the forwarded port.
+	defer invalidateSSHConfig(machineName)
 	return stop(h)
 }
 
