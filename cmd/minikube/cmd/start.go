@@ -27,7 +27,6 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
-	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -476,35 +475,11 @@ func getISOArtifact() (download.Artifact, error) {
 		return download.ISOArtifact(), nil
 	}
 
-	artifact := download.Artifact{}
-	for _, rawURL := range urls {
-		u, err := url.Parse(rawURL)
-		if err != nil {
-			return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: %w", rawURL, err)
-		}
-		switch u.Scheme {
-		case "https", "http":
-			if u.Hostname() == "" {
-				return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: missing host", rawURL)
-			}
-		case "file":
-			isoPath, err := localpath.FromURL(u)
-			if err != nil {
-				return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: %w", rawURL, err)
-			}
-			if !filepath.IsAbs(isoPath) {
-				return download.Artifact{}, fmt.Errorf("invalid ISO URL %q: expected an absolute path", rawURL)
-			}
-			f, err := os.Open(isoPath)
-			if err != nil {
-				return download.Artifact{}, fmt.Errorf("failed to open file for reading: %w", err)
-			}
-			f.Close()
-		default:
-			return download.Artifact{}, fmt.Errorf("unsupported ISO URL %q: scheme must be https, http or file", rawURL)
-		}
-		artifact.Sources = append(artifact.Sources, rawURL)
+	artifact, err := download.ArtifactFromURLs(urls)
+	if err != nil {
+		return download.Artifact{}, err
 	}
+	artifact.UseHTTP = viper.GetBool(isoUseHTTP)
 	return artifact, nil
 }
 

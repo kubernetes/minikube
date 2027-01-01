@@ -90,6 +90,50 @@ without docker. You must install docker on the build host.
 $ ./out/minikube start --iso-url=file://$(pwd)/out/minikube-<arch>.iso
 ```
 
+## Using an ISO image from a registry
+
+`--iso-url` also accepts an OCI registry reference by tag or digest. When the
+ISO build in a PR finishes, it posts the build information, like:
+
+```yaml
+version: v1.39.0-1797875850-24318
+sources:
+  - oci://quay.io/minikube/build/iso
+digests:
+  index: sha256:9c009d84b86bba96eb8747e197656eade5189fcd5e9c3401cbc96cabcf323358
+  images:
+    amd64: sha256:d54d20eadbec9c9cc5ac6e0e371abc96d64a0d724d1cf45297fab6098026a69d
+    arm64: sha256:c1669e1d8edca98769c37d494b76442a1d6e5ffffd7b4da1fb63aef8ebaf6f01
+```
+
+Use the source with the index digest:
+
+```shell
+$ ./out/minikube start --iso-url=oci://quay.io/minikube/build/iso@sha256:9c009d84b86bba96eb8747e197656eade5189fcd5e9c3401cbc96cabcf323358
+```
+
+Or with the version as the tag:
+
+```shell
+$ ./out/minikube start --iso-url=oci://quay.io/minikube/build/iso:v1.39.0-1797875850-24318
+```
+
+If you specify both a tag and a digest (`repo:tag@digest`), minikube uses the
+digest and ignores the tag. It does not check whether the tag points to that
+digest.
+
+minikube pulls the ISO for the host architecture and caches it as
+`~/.minikube/cache/iso/<arch>/minikube-<version>-<arch>.iso`, where `<version>`
+comes from the `org.opencontainers.image.version` annotation of the image index.
+
+An existing cache file is used without checking where it came from. If you test
+another ISO with the same version, delete the cached file first.
+
+ISO pulls are anonymous. Use a public repository; private repositories that
+require credentials are not supported.
+
+For a local test registry without TLS, add `--iso-use-http`.
+
 ## Modifying buildroot components
 
 To change which Linux userland components are included by the guest VM, use this to modify the buildroot configuration:
