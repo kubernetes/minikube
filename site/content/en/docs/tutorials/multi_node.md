@@ -80,7 +80,7 @@ host: Running
 kubelet: Running
 ```
 
-- Deploy our hello world deployment:
+- Deploy our hello world deployment using the [hello-deployment.yaml](#hello-deployment.yaml) manifest:
 
 ```shell
 kubectl apply -f hello-deployment.yaml
@@ -95,7 +95,7 @@ kubectl rollout status deployment/hello
 deployment "hello" successfully rolled out
 ```
 
-- Deploy our hello world service, which just spits back the IP address the request was served from:
+- Deploy our hello world service using the [hello-svc.yaml](#hello-svc.yaml) manifest, which just spits back the IP address the request was served from:
 
 ```shell
 kubectl apply -f hello-svc.yaml
