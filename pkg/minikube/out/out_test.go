@@ -18,6 +18,7 @@ package out
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -54,7 +55,7 @@ func TestStep(t *testing.T) {
 		{style.Fatal, "Fatal: {{.error}}", V{"error": "ugh"}, "💣  Fatal: ugh\n", "X Fatal: ugh\n"},
 		{style.Issue, "http://i/{{.number}}", V{"number": 10000}, "    ▪ http://i/10000\n", "  - http://i/10000\n"},
 		{style.Usage, "raw: {{.one}} {{.two}}", V{"one": "'%'", "two": "%d"}, "💡  raw: '%' %d\n", "* raw: '%' %d\n"},
-		// spinning steps do not support being unit tested with fake file writer, since passing the fake writer to the spininer library is not testable.
+		// animated TTY spinner frames are not unit tested with fake file writer; see TestStepSpinnerNonTTY for non-TTY output.
 		{style.Provisioning, "Installing Kubernetes version {{.version}} ...", V{"version": "v1.13"}, "🌱  ... v1.13 تثبيت Kubernetes الإصدار\n", "* ... v1.13 تثبيت Kubernetes الإصدار\n"},
 	}
 	for _, tc := range testCases {
@@ -378,5 +379,175 @@ func TestBoxedWithConfig(t *testing.T) {
 		if tc.want != got {
 			t.Errorf("Expecting BoxedWithConfig(%v, %v, %s, %s, %s) = \n%s, want \n%s", tc.config, tc.st, tc.title, tc.format, tc.args, got, tc.want)
 		}
+	}
+}
+
+func restoreOutState(t *testing.T) {
+	t.Helper()
+	prevOut, prevColor, prevSilent, prevJSON := outFile, useColor, silent, JSON
+	t.Cleanup(func() {
+		stopSpinner()
+		outFile = prevOut
+		useColor = prevColor
+		silent = prevSilent
+		JSON = prevJSON
+	})
+}
+
+func TestStepSpinnerNonTTY(t *testing.T) {
+	testCases := []struct {
+		name      string
+		style     style.Enum
+		message   string
+		params    V
+		want      string
+		wantASCII string
+	}{
+		{
+			name:      "StartingVM",
+			style:     style.StartingVM,
+			message:   "Creating {{.driver}} container ...",
+			params:    V{"driver": "docker"},
+			want:      "🔥  Creating docker container ...\n",
+			wantASCII: "* Creating docker container ...\n",
+		},
+		{
+			name:      "Docker",
+			style:     style.Docker,
+			message:   "Preparing Kubernetes ...",
+			want:      "🐳  Preparing Kubernetes ...\n",
+			wantASCII: "* Preparing Kubernetes ...\n",
+		},
+		{
+			name:      "Restarting",
+			style:     style.Restarting,
+			message:   "Restarting existing cluster ...",
+			want:      "🔄  Restarting existing cluster ...\n",
+			wantASCII: "* Restarting existing cluster ...\n",
+		},
+		{
+			name:      "Running",
+			style:     style.Running,
+			message:   "Updating the running cluster ...",
+			want:      "🏃  Updating the running cluster ...\n",
+			wantASCII: "* Updating the running cluster ...\n",
+		},
+		{
+			name:      "WaitingWithSpinner",
+			style:     style.WaitingWithSpinner,
+			message:   "Waiting for dependencies ...",
+			want:      "⌛  Waiting for dependencies ...\n",
+			wantASCII: "* Waiting for dependencies ...\n",
+		},
+		{
+			name:      "SubStep",
+			style:     style.SubStep,
+			message:   "Booting up control plane ...",
+			want:      "    ▪ Booting up control plane ...\n",
+			wantASCII: "  - Booting up control plane ...\n",
+		},
+	}
+
+	for _, tc := range testCases {
+		for _, override := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s-override-%v", tc.name, override), func(t *testing.T) {
+				restoreOutState(t)
+				t.Setenv(OverrideEnv, strconv.FormatBool(override))
+				f := tests.NewFakeFile()
+				SetOutFile(f)
+				Step(tc.style, tc.message, tc.params)
+				got := f.String()
+				want := tc.wantASCII
+				if override {
+					want = tc.want
+				}
+				if got != want {
+					t.Errorf("Step(%v) = %q, want %q", tc.style, got, want)
+				}
+			})
+		}
+	}
+
+	t.Run("consecutive-steps", func(t *testing.T) {
+		restoreOutState(t)
+		t.Setenv(OverrideEnv, "false")
+		f := tests.NewFakeFile()
+		SetOutFile(f)
+		Step(style.StartingVM, "Creating container ...")
+		Step(style.SubStep, "Generating certificates ...")
+		Step(style.Happy, "Done!")
+		String("Trailing line\n")
+		want := "* Creating container ...\n  - Generating certificates ...\n* Done!\nTrailing line\n"
+		if got := f.String(); got != want {
+			t.Errorf("consecutive output = %q, want %q", got, want)
+		}
+	})
+}
+
+func TestStepSpinnerModes(t *testing.T) {
+	t.Run("silent", func(t *testing.T) {
+		restoreOutState(t)
+		t.Setenv(OverrideEnv, "false")
+		f := tests.NewFakeFile()
+		SetOutFile(f)
+		SetSilent(true)
+		Step(style.StartingVM, "Creating container ...")
+		if got := f.String(); got != "" {
+			t.Errorf("Step() in silent mode = %q, want empty string", got)
+		}
+	})
+
+	t.Run("json", func(t *testing.T) {
+		restoreOutState(t)
+		t.Setenv(OverrideEnv, "false")
+		f := tests.NewFakeFile()
+		SetOutFile(f)
+		SetJSON(true)
+		spinnerString("* Creating container ...", false)
+		if got := f.String(); got != "" {
+			t.Errorf("spinnerString() in JSON mode = %q, want empty string", got)
+		}
+	})
+
+	t.Run("unset-outFile", func(t *testing.T) {
+		restoreOutState(t)
+		t.Setenv(OverrideEnv, "false")
+		SetSilent(false)
+		SetJSON(false)
+		outFile = nil
+		// Should log a warning and return without panicking.
+		spinnerString("* Creating container ...", false)
+	})
+}
+
+func TestStepSpinnerNonTTYOSFile(t *testing.T) {
+	restoreOutState(t)
+	t.Setenv(OverrideEnv, "false")
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe() failed: %v", err)
+	}
+	wClosed := false
+	t.Cleanup(func() {
+		if !wClosed {
+			_ = w.Close()
+		}
+		_ = r.Close()
+	})
+
+	SetOutFile(w)
+	Step(style.StartingVM, "Creating container ...")
+	wClosed = true
+	if err := w.Close(); err != nil {
+		t.Fatalf("close write end of pipe: %v", err)
+	}
+
+	gotBytes, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatalf("read from pipe: %v", err)
+	}
+	want := "* Creating container ...\n"
+	if got := string(gotBytes); got != want {
+		t.Errorf("Step() to pipe = %q, want %q", got, want)
 	}
 }
