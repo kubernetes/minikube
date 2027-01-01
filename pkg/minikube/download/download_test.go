@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -450,5 +451,33 @@ func testDownloadPreloadWithoutChecksum(t *testing.T) {
 	}
 	if string(got) != contents {
 		t.Errorf("cached preload = %q, want %q", got, contents)
+	}
+}
+
+func TestBinaryWithChecksumURLVersionPrefix(t *testing.T) {
+	cases := []struct {
+		version string
+		wantErr bool
+	}{
+		{version: "v1.31.0"},
+		{version: "1.31.0"},
+		{version: "", wantErr: true},
+		{version: "not-a-version", wantErr: true},
+	}
+	for _, tc := range cases {
+		url, err := binaryWithChecksumURL("kubectl", tc.version, "linux", "amd64", "https://example.com")
+		if tc.wantErr {
+			if err == nil {
+				t.Errorf("binaryWithChecksumURL(%q): expected error, got %s", tc.version, url)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("binaryWithChecksumURL(%q): %v", tc.version, err)
+			continue
+		}
+		if !strings.Contains(url, "/v1.31.0/bin/linux/amd64/kubectl") {
+			t.Errorf("binaryWithChecksumURL(%q) = %s, want a v1.31.0 URL", tc.version, url)
+		}
 	}
 }

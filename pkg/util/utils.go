@@ -22,6 +22,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/blang/semver/v4"
 	units "github.com/docker/go-units"
@@ -106,7 +107,7 @@ func MaybeChownDirRecursiveToMinikubeUser(dir string) error {
 
 // ParseKubernetesVersion parses the Kubernetes version
 func ParseKubernetesVersion(version string) (semver.Version, error) {
-	return semver.Make(version[1:])
+	return semver.Make(strings.TrimPrefix(version, "v"))
 }
 
 // RemoveDuplicateStrings takes a string slice and returns a slice without duplicates
