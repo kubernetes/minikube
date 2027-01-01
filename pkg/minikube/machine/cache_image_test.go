@@ -17,11 +17,19 @@ limitations under the License.
 package machine
 
 import (
+	"errors"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 
+	"k8s.io/minikube/pkg/libmachine/host"
+	"k8s.io/minikube/pkg/libmachine/state"
+	"k8s.io/minikube/pkg/minikube/config"
+	"k8s.io/minikube/pkg/minikube/constants"
 	"k8s.io/minikube/pkg/minikube/cruntime"
+	"k8s.io/minikube/pkg/minikube/driver"
+	"k8s.io/minikube/pkg/minikube/tests"
 )
 
 type CacheImageTestCase struct {
@@ -255,5 +263,53 @@ func TestMergeImageLists(t *testing.T) {
 		if ok := reflect.DeepEqual(got, tc.expected); !ok {
 			t.Errorf("%s:\nmergeImageLists() = %+v;\nwant %+v", tc.description, got, tc.expected)
 		}
+	}
+}
+
+func TestPullImagesOnNodes(t *testing.T) {
+	api := tests.NewMockAPI(t)
+	c := &config.ClusterConfig{Name: "test", Nodes: []config.Node{{Name: "m01"}, {Name: "m02"}}}
+	images := []string{"example.com/app:latest"}
+	api.Hosts["test-m01"] = &host.Host{DriverName: driver.Mock, Driver: &tests.MockDriver{CurrentState: state.Stopped}}
+	if err := pullImagesOnNodes(api, c, images); err == nil || !strings.Contains(err.Error(), "no running nodes") {
+		t.Errorf("expected an error for a profile without running nodes, got %v", err)
+	}
+
+	// A status error on the first node must not hide a failed pull on the second.
+	api.Hosts["test-m01"].Driver = &tests.MockDriver{CurrentState: state.Running, NotExistError: true}
+	api.Hosts["test-m02"] = &host.Host{DriverName: driver.Mock, Driver: &tests.MockDriver{CurrentState: state.Running}}
+	err := pullImagesOnNodes(api, c, images)
+	if !errors.Is(err, constants.ErrMachineMissing) {
+		t.Fatalf("expected the status error, got %v", err)
+	}
+	for _, want := range []string{"test-m01", "test-m02", images[0]} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("expected pull error containing %q, got %v", want, err)
+		}
+	}
+}
+
+type pullRuntime struct {
+	cruntime.Manager
+	failures map[string]error
+}
+
+func (r pullRuntime) PullImage(image string) error {
+	return r.failures[image]
+}
+
+func TestPullImagesRuntimeErrors(t *testing.T) {
+	first := errors.New("access denied")
+	last := errors.New("manifest unknown")
+	r := pullRuntime{failures: map[string]error{"first": first, "last": last}}
+	if err := pullImages(r, []string{"ok"}); err != nil {
+		t.Fatal(err)
+	}
+	err := pullImages(r, []string{"first", "ok", "last"})
+	if !errors.Is(err, first) || !errors.Is(err, last) {
+		t.Fatalf("expected both pull errors, got %v", err)
+	}
+	if !strings.HasPrefix(err.Error(), `pull "first"`) || !strings.Contains(err.Error(), `pull "last"`) {
+		t.Errorf("expected image names in request order, got %v", err)
 	}
 }

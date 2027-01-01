@@ -19,6 +19,7 @@ package machine
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -37,6 +38,7 @@ import (
 	"golang.org/x/sync/errgroup"
 	"gopkg.in/yaml.v2"
 	"k8s.io/klog/v2"
+	"k8s.io/minikube/pkg/libmachine"
 	"k8s.io/minikube/pkg/libmachine/state"
 	"k8s.io/minikube/pkg/minikube/assets"
 	"k8s.io/minikube/pkg/minikube/bootstrapper"
@@ -509,21 +511,21 @@ func pullImages(crMgr cruntime.Manager, imgs []string) error {
 		klog.Infof("duration metric: took %s to pullImages", time.Since(start))
 	}()
 
-	var g errgroup.Group
-
-	for _, img := range imgs {
-		g.Go(func() error {
-			return crMgr.PullImage(img)
+	// Keep failures in request order even when pulls finish out of order.
+	failures := make([]error, len(imgs))
+	var wg sync.WaitGroup
+	for i, img := range imgs {
+		wg.Go(func() {
+			if err := crMgr.PullImage(img); err != nil {
+				failures[i] = fmt.Errorf("pull %q: %w", img, err)
+			}
 		})
 	}
-	if err := g.Wait(); err != nil {
-		return fmt.Errorf("error pulling images: %w", err)
-	}
-	klog.Infoln("Successfully pulled images")
-	return nil
+	wg.Wait()
+	return errors.Join(failures...)
 }
 
-// PullImages pulls images to all nodes in profile
+// PullImages pulls images to all running nodes in the profile.
 func PullImages(images []string, profile *config.Profile, options *run.CommandOptions) error {
 	api, err := NewAPIClient(options)
 	if err != nil {
@@ -531,53 +533,54 @@ func PullImages(images []string, profile *config.Profile, options *run.CommandOp
 	}
 	defer api.Close()
 
-	succeeded := []string{}
-	failed := []string{}
-
-	pName := profile.Name
-
-	c, err := config.Load(pName)
+	c, err := config.Load(profile.Name)
 	if err != nil {
-		klog.Errorf("Failed to load profile %q: %v", pName, err)
-		return fmt.Errorf("error loading config for profile :%v: %w", pName, err)
+		return fmt.Errorf("loading profile %q: %w", profile.Name, err)
 	}
+	return pullImagesOnNodes(api, c, images)
+}
 
+func pullImagesOnNodes(api libmachine.API, c *config.ClusterConfig, images []string) error {
+	var failures []error
+	var succeeded []string
 	for _, n := range c.Nodes {
 		m := config.MachineName(*c, n)
-
 		status, err := Status(api, m)
 		if err != nil {
-			klog.Warningf("error getting status for %s: %v", m, err)
+			failures = append(failures, fmt.Errorf("checking status of %q: %w", m, err))
+			continue
+		}
+		if status != state.Running.String() {
 			continue
 		}
 
-		if status == state.Running.String() {
-			h, err := api.Load(m)
-			if err != nil {
-				klog.Warningf("Failed to load machine %q: %v", m, err)
-				continue
-			}
-			runner, err := CommandRunner(h)
-			if err != nil {
-				return err
-			}
-			crMgr, err := cruntime.New(cruntime.Config{Type: c.KubernetesConfig.ContainerRuntime, Runner: runner})
-			if err != nil {
-				return fmt.Errorf("error creating container runtime: %w", err)
-			}
-			err = pullImages(crMgr, images)
-			if err != nil {
-				failed = append(failed, m)
-				klog.Warningf("Failed to pull images for profile %s %v", pName, err.Error())
-				continue
-			}
-			succeeded = append(succeeded, m)
+		h, err := api.Load(m)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("loading machine %q: %w", m, err))
+			continue
 		}
+		runner, err := CommandRunner(h)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("creating command runner for %q: %w", m, err))
+			continue
+		}
+		crMgr, err := cruntime.New(cruntime.Config{Type: c.KubernetesConfig.ContainerRuntime, Runner: runner})
+		if err != nil {
+			failures = append(failures, fmt.Errorf("creating container runtime for %q: %w", m, err))
+			continue
+		}
+		if err := pullImages(crMgr, images); err != nil {
+			failures = append(failures, fmt.Errorf("node %q: %w", m, err))
+			continue
+		}
+		succeeded = append(succeeded, m)
 	}
 
+	if len(succeeded) == 0 && len(failures) == 0 {
+		return fmt.Errorf("no running nodes in profile %q", c.Name)
+	}
 	klog.Infof("succeeded pulling to: %s", strings.Join(succeeded, " "))
-	klog.Infof("failed pulling to: %s", strings.Join(failed, " "))
-	return nil
+	return errors.Join(failures...)
 }
 
 // removeImages removes images from the container run time
