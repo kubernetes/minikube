@@ -1,0 +1,226 @@
+name: Report a build result
+description: Set completion statuses and report the build result on the PR.
+inputs:
+  target:
+    description: Build target name used in messages.
+    required: true
+  status_context:
+    description: Commit status context used to check ownership and report the result.
+    required: true
+  pr_number:
+    description: Pull request number to report on.
+    required: true
+  head_sha:
+    description: Approved PR head commit.
+    required: true
+  filename:
+    description: Metadata file path relative to the PR repository root.
+    required: true
+  content:
+    description: Published JSON metadata, empty if no metadata was published.
+    required: false
+  update_head_sha:
+    description: Pushed metadata commit, empty if no commit was pushed.
+    required: false
+  build_result:
+    description: Build job result.
+    required: true
+  push_result:
+    description: Publish job result.
+    required: true
+  update_result:
+    description: PR update job result.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Check build status ownership
+      id: ownership
+      shell: bash -e {0}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TARGET: ${{ inputs.target }}
+        STATUS_CONTEXT: ${{ inputs.status_context }}
+        START_HEAD_SHA: ${{ inputs.head_sha }}
+      run: |
+        run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+
+        # The combined status contains only the latest status for each context.
+        if ! status_target_url=$(
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${START_HEAD_SHA}/status?per_page=100" \
+            --jq '.statuses[] | select(.context == env.STATUS_CONTEXT) | .target_url // empty'
+        ); then
+          echo "::error::Failed to fetch the ${TARGET} commit status."
+          exit 1
+        fi
+        if [ "${status_target_url}" = "${run_url}" ]; then
+          echo 'valid=true' >> "$GITHUB_OUTPUT"
+        else
+          echo "::warning::This run no longer owns the ${TARGET} commit status"
+          echo 'valid=false' >> "$GITHUB_OUTPUT"
+        fi
+
+    # On success, replace the pending status on the original head with success
+    # and post success on the new head so it shows up in the PR checks.
+    # If build, push, or update fails, post failure on the original head only
+    # (or error if canceled).
+    - name: Set completion status
+      id: status
+      if: always() && steps.ownership.outputs.valid == 'true'
+      shell: bash -e {0}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TARGET: ${{ inputs.target }}
+        STATUS_CONTEXT: ${{ inputs.status_context }}
+        START_HEAD_SHA: ${{ inputs.head_sha }}
+        UPDATE_HEAD_SHA: ${{ inputs.update_head_sha }}
+        RUN_SUCCEEDED: ${{ inputs.update_result == 'success' && inputs.update_head_sha != '' }}
+        RUN_CANCELED: >-
+          ${{ inputs.build_result == 'cancelled' ||
+              inputs.push_result == 'cancelled' ||
+              inputs.update_result == 'cancelled' }}
+      run: |
+        run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+        commits=("${START_HEAD_SHA}")
+
+        if [ "${RUN_SUCCEEDED}" = true ]; then
+          state=success
+          result=succeeded
+          commits+=("${UPDATE_HEAD_SHA}")
+        elif [ "${RUN_CANCELED}" = true ]; then
+          state=error  # The commit status API has no cancelled state.
+          result=canceled
+        else
+          state=failure
+          result=failed
+        fi
+
+        for status_sha in "${commits[@]}"; do
+          gh api "repos/${GITHUB_REPOSITORY}/statuses/${status_sha}" \
+            --silent \
+            -X POST \
+            -f state="${state}" \
+            -f context="${STATUS_CONTEXT}" \
+            -f target_url="${run_url}" \
+            -f description="Build ${TARGET} image ${result}"
+        done
+
+    - name: Check whether a newer run replaced this run
+      id: run
+      if: always() && (inputs.build_result == 'cancelled' || inputs.push_result == 'cancelled')
+      shell: bash -e {0}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TARGET: ${{ inputs.target }}
+      run: |
+        # GitHub attaches cancellation annotations to the canceled job's check run.
+        # Use the current attempt even if start was not rerun.
+        run_path="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+        if ! canceled_job_ids=$(
+          gh api --paginate \
+            "${run_path}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100" \
+            --jq '
+              .jobs[]
+              | select(.conclusion == "cancelled")
+              | select(.name == "push" or (.name | startswith("build (")))
+              | .id
+            '
+        ); then
+          echo "::warning::Failed to list canceled ${TARGET} jobs."
+          exit 0
+        fi
+        # Keep the comment unless an annotation explicitly indicates replacement.
+        while IFS= read -r job_id; do
+          [ -n "${job_id}" ] || continue
+          check_path="repos/${GITHUB_REPOSITORY}/check-runs/${job_id}"
+          if ! replacement=$(
+            gh api --paginate "${check_path}/annotations?per_page=100" \
+              --jq '.[] | .message | select(startswith("Canceling since a higher priority"))'
+          ); then
+            echo "::warning::Failed to read annotations for job ${job_id}."
+          elif [ -n "${replacement}" ]; then
+            echo "::warning::${replacement}"
+            echo 'replaced=true' >> "${GITHUB_OUTPUT}"
+            break
+          fi
+        done <<< "${canceled_job_ids}"
+
+    # Skip replaced runs, but still report when the ownership lookup fails.
+    - name: Post completion comment
+      if: always() && steps.ownership.outputs.valid != 'false' && steps.run.outputs.replaced != 'true'
+      shell: bash -e {0}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TARGET: ${{ inputs.target }}
+        PR_NUMBER: ${{ inputs.pr_number }}
+        START_HEAD_SHA: ${{ inputs.head_sha }}
+        UPDATE_HEAD_SHA: ${{ inputs.update_head_sha }}
+        FILENAME: ${{ inputs.filename }}
+        CONTENT: ${{ inputs.content }}
+        STATUS_OWNED: ${{ steps.ownership.outputs.valid }}
+        IMAGE_RESULT: ${{ inputs.build_result == 'success' && inputs.push_result || inputs.build_result }}
+        RUN_SUCCEEDED: ${{ inputs.update_result == 'success' && inputs.update_head_sha != '' }}
+        RUN_CANCELED: >-
+          ${{ inputs.build_result == 'cancelled' ||
+              inputs.push_result == 'cancelled' ||
+              inputs.update_result == 'cancelled' }}
+      run: |
+        image_details=""
+        if [ -n "$CONTENT" ]; then
+          formatted_yaml=$(yq --input-format=json --output-format=yaml '.' <<< "$CONTENT")
+          image_details="\`\`\`yaml
+        ${formatted_yaml}
+        \`\`\`"
+        fi
+
+        details=""
+        if [ "${RUN_SUCCEEDED}" = true ]; then
+          emoji=✅
+          result=succeeded
+          details=$(cat <<EOF
+        Updated the PR to reference a new ${TARGET} image in ${UPDATE_HEAD_SHA}:
+
+        ${image_details}
+
+        Pull the changes locally if you want to test with them or update your PR further.
+        EOF
+          )
+        elif [ "${RUN_CANCELED}" = true ]; then
+          emoji=❌
+          result=canceled
+          details="Check the logs in the linked run for more details."
+        elif [ "${IMAGE_RESULT}" = success ] && [ -n "$CONTENT" ] && [ -z "${UPDATE_HEAD_SHA}" ]; then
+          emoji=❌
+          result=failed
+          details="Built a new ${TARGET} image, but the PR was not updated:
+
+        ${image_details}"
+
+          if [ "${STATUS_OWNED}" = true ]; then
+            formatted_json=$(jq . <<< "$CONTENT")
+            manual_command="cat > ${FILENAME} <<'EOF'
+        ${formatted_json}
+        EOF"
+            details=$(cat <<EOF
+        ${details}
+
+        To update the PR, run this command, then commit and push the change:
+
+        \`\`\`
+        ${manual_command}
+        \`\`\`
+        EOF
+            )
+          fi
+        else
+          emoji=❌
+          result=failed
+          details="Check the logs in the linked run for the failing step."
+        fi
+
+        attempt_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}"
+        gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body-file - <<EOF
+        ${emoji} Hey @${GITHUB_ACTOR}, ${TARGET} [run ${GITHUB_RUN_NUMBER}#${GITHUB_RUN_ATTEMPT}](${attempt_url}) ${result} for ${START_HEAD_SHA}
+
+        ${details}
+        EOF
