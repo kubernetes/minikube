@@ -41,9 +41,9 @@ $ minikube start --output json
 
 There are a few key points to note in the above output:
 
-1. Each log of type `io.k8s.sigs.minikube.step` indicates a distinct step in the `minikube start` process
-1. Each step has a `currentstep` field which allows clients to track `minikube start` progress
-1. Each `currentstep` is distinct and increasing in order
+1. Each log of type `io.k8s.sigs.minikube.step` indicates a distinct step in the `minikube start` process.
+1. Each step has a `currentstep` field which allows clients to track `minikube start` progress.
+1. Each `currentstep` is distinct and increasing in order.
 
 To achieve this output, minikube maintains a registry of logs.
 This way, minikube knows how many expected `totalsteps` there are at the beginning of the process, and what the current step is.
@@ -56,12 +56,12 @@ There are three steps to adding a log to the registry, which exists in [register
 
 You will need to add your new log in two places:
 
-1. As a constant of type `RegStep` [here](https://github.com/kubernetes/minikube/blob/master/pkg/minikube/out/register/register.go#L24)
-1. In the register itself in the `init()` function, [here](https://github.com/kubernetes/minikube/blob/master/pkg/minikube/out/register/register.go#L52)
+1. As a constant of type `RegStep` [here](https://github.com/kubernetes/minikube/blob/master/pkg/minikube/out/register/register.go#L24).
+1. In the registry itself in the `init()` function, [here](https://github.com/kubernetes/minikube/blob/master/pkg/minikube/out/register/register.go#L52).
 
-**Note**: It's important that the order of steps matches the expected order they will be called in. So, if you add a step that is supposed to be called after "Preparing Kubernetes", the new step should be place after "Preparing Kubernetes".
+**Note:** It's important that the order of steps matches the expected order they will be called in. So, if you add a step that is supposed to be called after "Preparing Kubernetes", the new step should be placed after "Preparing Kubernetes".
 
-Finally, set your new step in the cod by placing this line before you call `out.T`:
+Finally, set your new step in the code by placing this line before you call `out.Step`:
 
 ```go
 register.Reg.SetStep(register.MyNewStep)
@@ -70,6 +70,6 @@ register.Reg.SetStep(register.MyNewStep)
 You can see an example of setting the registry step in the code in [config.go](https://github.com/kubernetes/minikube/blob/master/pkg/minikube/node/config.go):
 
 ```go
- register.Reg.SetStep(register.PreparingKubernetes)
- out.Step(cr.Style(), "Preparing Kubernetes {{.k8sVersion}} on {{.runtime}} {{.runtimeVersion}} ...", out.V{"k8sVersion": k8sVersion, "runtime": cr.Name(), "runtimeVersion": version})
+register.Reg.SetStep(register.PreparingKubernetes)
+out.Step(cr.Style(), "Preparing Kubernetes {{.k8sVersion}} on {{.runtime}} {{.runtimeVersion}} ...", out.V{"k8sVersion": k8sVersion, "runtime": cr.Name(), "runtimeVersion": version})
 ```
