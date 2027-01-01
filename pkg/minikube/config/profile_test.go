@@ -17,6 +17,7 @@ limitations under the License.
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -83,6 +84,40 @@ func TestListProfiles(t *testing.T) {
 	}
 }
 
+func TestKubeconfigFailureReason(t *testing.T) {
+	err := fmt.Errorf("read: %w", &os.PathError{Op: "open", Path: "config", Err: os.ErrPermission})
+	if got := kubeconfigFailureReason(err); got != os.ErrPermission.Error() {
+		t.Fatalf("unexpected file error: %q", got)
+	}
+	if got := kubeconfigFailureReason(fmt.Errorf("decode data: private fixture")); got != "invalid kubeconfig format" {
+		t.Fatalf("unexpected format error: %q", got)
+	}
+}
+
+func TestBrokenKubeconfigOnlyAllowsDisplay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(path, []byte("not: [valid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KUBECONFIG", path)
+	old := DockerContainers
+	t.Cleanup(func() { DockerContainers = old })
+	DockerContainers = func() ([]string, error) { return nil, nil }
+	home := filepath.Join("testdata", "profile", ".minikube")
+	if valid, invalid, err := ListProfiles(home); err == nil || valid != nil || invalid != nil {
+		t.Fatalf("bulk callers must receive an error and no profiles: %v, %v, %v", valid, invalid, err)
+	}
+	valid, invalid, err := ListProfilesForDisplay(home)
+	if err != nil || len(valid) != 2 || len(invalid) != 3 {
+		t.Fatalf("display should retain local profiles: %v, %v, %v", valid, invalid, err)
+	}
+	for _, p := range valid {
+		if p.ActiveKubeContext {
+			t.Errorf("unexpected active context for %s", p.Name)
+		}
+	}
+}
+
 func TestProfilesFromNamesKubeconfig(t *testing.T) {
 	home := filepath.Join("testdata", "profile", ".minikube")
 	for _, tc := range []struct {
@@ -99,7 +134,7 @@ func TestProfilesFromNamesKubeconfig(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			valid, invalid, err := profilesFromNames([]string{"p1", "p2_newformat", "p3_empty"}, "p1", path, home)
+			valid, invalid, err := profilesFromNames([]string{"p1", "p2_newformat", "p3_empty"}, "p1", path, true, home)
 			if err != nil {
 				t.Fatal(err)
 			}

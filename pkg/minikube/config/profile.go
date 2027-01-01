@@ -191,6 +191,16 @@ var DockerContainers = func() ([]string, error) {
 // invalidPs are the profiles that have a directory or config file but not usable
 // invalidPs would be suggested to be deleted
 func ListProfiles(miniHome ...string) (validPs []*Profile, inValidPs []*Profile, err error) {
+	return listProfiles(false, miniHome...)
+}
+
+// ListProfilesForDisplay allows profile list to show local profiles even if the
+// active context cannot be read. Commands acting on profiles must use ListProfiles.
+func ListProfilesForDisplay(miniHome ...string) ([]*Profile, []*Profile, error) {
+	return listProfiles(true, miniHome...)
+}
+
+func listProfiles(displayOnly bool, miniHome ...string) (validPs, inValidPs []*Profile, err error) {
 	activeP := viper.GetString(ProfileName)
 	// try to get profiles list based on left over evidences such as directory
 	pDirs, err := profileDirs(miniHome...)
@@ -203,13 +213,25 @@ func ListProfiles(miniHome ...string) (validPs []*Profile, inValidPs []*Profile,
 		pDirs = append(pDirs, cs...)
 	}
 
-	return profilesFromNames(pDirs, activeP, kubeconfig.PathFromEnv(), miniHome...)
+	return profilesFromNames(pDirs, activeP, kubeconfig.PathFromEnv(), displayOnly, miniHome...)
 }
 
-func profilesFromNames(pDirs []string, activeP, kubeconfigPath string, miniHome ...string) (validPs, inValidPs []*Profile, err error) {
+// A decoder error can include the complete file, including credentials.
+func kubeconfigFailureReason(err error) string {
+	var pathErr *os.PathError
+	if errors.As(err, &pathErr) {
+		return pathErr.Err.Error()
+	}
+	return "invalid kubeconfig format"
+}
+
+func profilesFromNames(pDirs []string, activeP, kubeconfigPath string, displayOnly bool, miniHome ...string) (validPs, inValidPs []*Profile, err error) {
 	activeKubeContext, err := kubeconfig.GetCurrentContext(kubeconfigPath)
 	if err != nil {
-		out.WarningT("Unable to read kubeconfig {{.path}}. Listing profiles without an active Kubernetes context.", out.V{"path": kubeconfigPath})
+		if !displayOnly {
+			return nil, nil, err
+		}
+		out.WarningT("Unable to read kubeconfig {{.path}}: {{.error}}. Listing profiles without an active Kubernetes context.", out.V{"path": kubeconfigPath, "error": kubeconfigFailureReason(err)})
 		activeKubeContext = ""
 	}
 	nodeNames := map[string]bool{}

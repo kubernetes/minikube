@@ -74,7 +74,7 @@ func listProfiles() (validProfiles, invalidProfiles []*config.Profile, err error
 	if isLight {
 		validProfiles, err = config.ListValidProfiles()
 	} else {
-		validProfiles, invalidProfiles, err = config.ListProfiles()
+		validProfiles, invalidProfiles, err = config.ListProfilesForDisplay()
 	}
 
 	return validProfiles, invalidProfiles, err
