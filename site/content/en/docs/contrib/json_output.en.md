@@ -57,11 +57,11 @@ There are three steps to adding a log to the registry, which exists in [register
 You will need to add your new log in two places:
 
 1. As a constant of type `RegStep` [here](https://github.com/kubernetes/minikube/blob/master/pkg/minikube/out/register/register.go#L24)
-1. In the register itself in the `init()` function, [here](https://github.com/kubernetes/minikube/blob/master/pkg/minikube/out/register/register.go#L52)
+1. In the registry itself in the `init()` function, [here](https://github.com/kubernetes/minikube/blob/master/pkg/minikube/out/register/register.go#L52)
 
-**Note: It's important that the order of steps matches the expected order they will be called in. So, if you add a step that is supposed to be called after "Preparing Kubernetes", the new step should be place after "Preparing Kubernetes".
+**Note:** It's important that the order of steps matches the expected order in which they will be called. So, if you add a step that is supposed to be called after "Preparing Kubernetes", the new step should be placed after "Preparing Kubernetes".
 
-Finally, set your new step in the cod by placing this line before you call `out.T`:
+Finally, set your new step in the code by placing this line before you call `out.Step`:
 
 ```go
 register.Reg.SetStep(register.MyNewStep)
