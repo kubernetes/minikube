@@ -59,3 +59,16 @@ func TestViperConfig(t *testing.T) {
 		t.Fatalf("Viper did not read test config file: %v", err)
 	}
 }
+
+func TestIsValidOutputFormat(t *testing.T) {
+	for _, format := range []string{"text", "json"} {
+		if !isValidOutputFormat(format) {
+			t.Errorf("isValidOutputFormat(%q) = false, want true", format)
+		}
+	}
+	for _, format := range []string{"", "yaml", "JSON", "xml"} {
+		if isValidOutputFormat(format) {
+			t.Errorf("isValidOutputFormat(%q) = true, want false", format)
+		}
+	}
+}

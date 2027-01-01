@@ -337,6 +337,16 @@ func validateUsername(name string) bool {
 	return len(name) <= 60
 }
 
+func isValidOutputFormat(format string) bool {
+	return format == "text" || format == "json"
+}
+
+func validateOutputFormat(format string) {
+	if !isValidOutputFormat(format) {
+		exit.Message(reason.Usage, "Sorry, please set the --output flag to one of the following valid options: [text,json]")
+	}
+}
+
 // applyToAllCommands applies the provided func to all commands including sub commands
 func applyToAllCommands(cmd *cobra.Command, f func(subCmd *cobra.Command)) {
 	for _, c := range cmd.Commands() {

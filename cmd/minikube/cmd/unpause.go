@@ -45,6 +45,7 @@ var unpauseCmd = &cobra.Command{
 	Short:   "unpause Kubernetes",
 	Run: func(_ *cobra.Command, _ []string) {
 		options := flags.CommandOptions()
+		validateOutputFormat(outputFormat)
 		cname := ClusterFlagValue()
 		register.SetEventLogPath(localpath.EventLog(cname))
 

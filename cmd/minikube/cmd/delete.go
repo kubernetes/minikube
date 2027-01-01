@@ -216,6 +216,7 @@ func runDelete(_ *cobra.Command, args []string) {
 	}
 
 	options := flags.CommandOptions()
+	validateOutputFormat(outputFormat)
 	out.SetJSON(outputFormat == "json")
 	register.Reg.SetStep(register.Deleting)
 	download.CleanUpOlderPreloads()
