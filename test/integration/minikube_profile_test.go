@@ -20,9 +20,11 @@ import (
 	"context"
 	"encoding/json"
 	"os/exec"
+	"strings"
 	"testing"
 
 	"k8s.io/minikube/pkg/minikube/config"
+	"k8s.io/minikube/pkg/minikube/constants"
 )
 
 // profileJSON is the output of `minikube profile list -ojson`
@@ -71,4 +73,47 @@ func TestMinikubeProfile(t *testing.T) {
 			}
 		}
 	}
+
+	// 4. Assert "minikube profile" prints the active profile
+	active := profiles[1]
+	if got := activeProfile(ctx, t); got != active {
+		t.Errorf("active profile = %q, want %q", got, active)
+	}
+
+	// 5. Selecting a profile that does not exist keeps the active profile
+	rr, err := Run(t, exec.CommandContext(ctx, Target(), "profile", UniqueProfileName("missing")))
+	if err != nil {
+		t.Fatalf("cmd: %s failed with error: %v\n", rr.Command(), err)
+	}
+	if got := activeProfile(ctx, t); got != active {
+		t.Errorf("active profile after selecting a missing profile = %q, want %q", got, active)
+	}
+
+	// 6. Deleting another profile keeps the active profile
+	rr, err = Run(t, exec.CommandContext(ctx, Target(), "delete", "-p", profiles[0]))
+	if err != nil {
+		t.Fatalf("cmd: %s failed with error: %v\n", rr.Command(), err)
+	}
+	if got := activeProfile(ctx, t); got != active {
+		t.Errorf("active profile after deleting %q = %q, want %q", profiles[0], got, active)
+	}
+
+	// 7. Deleting the active profile resets the active profile to the default
+	rr, err = Run(t, exec.CommandContext(ctx, Target(), "delete", "-p", active))
+	if err != nil {
+		t.Fatalf("cmd: %s failed with error: %v\n", rr.Command(), err)
+	}
+	if got := activeProfile(ctx, t); got != constants.DefaultClusterName {
+		t.Errorf("active profile after deleting %q = %q, want %q", active, got, constants.DefaultClusterName)
+	}
+}
+
+// activeProfile returns the output of "minikube profile".
+func activeProfile(ctx context.Context, t *testing.T) string {
+	t.Helper()
+	rr, err := Run(t, exec.CommandContext(ctx, Target(), "profile"))
+	if err != nil {
+		t.Fatalf("cmd: %s failed with error: %v\n", rr.Command(), err)
+	}
+	return strings.TrimSpace(rr.Stdout.String())
 }
