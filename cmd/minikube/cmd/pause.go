@@ -51,6 +51,7 @@ var pauseCmd = &cobra.Command{
 }
 
 func runPause(_ *cobra.Command, _ []string) {
+	flags.ValidateOutputFormat(outputFormat)
 	options := flags.CommandOptions()
 	out.SetJSON(outputFormat == "json")
 	co := mustload.Running(ClusterFlagValue(), options)
