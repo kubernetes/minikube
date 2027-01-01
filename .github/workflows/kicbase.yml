@@ -22,7 +22,6 @@ on:
         required: false
 
 env:
-  COMMAND: ${{ format('/build-{0}', github.workflow) }}
   GOPROXY: https://proxy.golang.org
   GO_VERSION: '1.27.4'
   # Build matrix entries for the architectures we publish.
@@ -33,20 +32,9 @@ env:
       {"arch":"ppc64le", "runner":"ubuntu-26.04",     "qemu":true},
       {"arch":"s390x",   "runner":"ubuntu-26.04",     "qemu":true}
     ]
-  # Image parameters: <registry>/<repo>/<image>:<KIC_VERSION>. Blank
-  # workflow_dispatch inputs fall back to vars.KICBASE_* and then to the static
-  # defaults, which produce quay.io/minikube/build/kicbase.
-  # Login uses secrets.QUAY_IO_BUILD_USER / secrets.QUAY_IO_BUILD_PASSWORD,
-  # shared with the toolchain and ISO builds.
-  KICBASE_REGISTRY: ${{ inputs.registry || vars.KICBASE_REGISTRY || 'quay.io' }}
-  KICBASE_REPO: ${{ inputs.repo || vars.KICBASE_REPO || 'minikube' }}
-  KICBASE_IMAGE: ${{ inputs.image || vars.KICBASE_IMAGE || 'build/kicbase' }}
-  # Commit status reported on the PR head, like a prow job context.
+  FILENAME: pkg/minikube/build/kicbase.json
+  # Shared commit status context for start, update, and finish.
   STATUS_CONTEXT: Kicbase / build
-  # Commit status target and ownership key, stable across reruns.
-  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-  # PR comments link to the attempt that posted them.
-  ATTEMPT_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
 
 permissions:
   contents: read
@@ -62,8 +50,7 @@ jobs:
     #
     # GitHub preserves submitted line endings (see RamenDR/ramen#2965), so check
     # for both LF and CRLF. Padding with LF lets the command match on the first
-    # line and on a final line without a newline. Job-level conditions cannot
-    # read env.COMMAND, so derive the command from github.workflow here too.
+    # line and on a final line without a newline.
     if: |
       github.event_name == 'workflow_dispatch' ||
       (
@@ -94,270 +81,28 @@ jobs:
       statuses: write
       pull-requests: write
     outputs:
-      pr_number: ${{ steps.input.outputs.pr_number }}
-      image_ref: ${{ steps.input.outputs.image_ref }}
-      build_matrix: ${{ steps.build_matrix.outputs.build_matrix }}
-      kic_version: ${{ steps.tag.outputs.kic_version }}
-      head_sha: ${{ steps.pr.outputs.head_sha }}
+      pr_number: ${{ steps.start.outputs.pr_number }}
+      image_ref: ${{ steps.start.outputs.image_ref }}
+      build_matrix: ${{ steps.start.outputs.build_matrix }}
+      kic_version: ${{ steps.start.outputs.version }}
+      head_sha: ${{ steps.start.outputs.head_sha }}
     steps:
-      - name: Verify comment author is in OWNERS
-        id: owners
-        if: >-
-          github.event_name == 'issue_comment' &&
-          github.event.comment.user.login != 'minikube-bot' &&
-          github.event.comment.author_association != 'OWNER'
-        shell: bash -e -o pipefail {0}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          COMMENT_USER: ${{ github.event.comment.user.login }}
-        run: |
-          if ! owners=$(
-            gh api "repos/${GITHUB_REPOSITORY}/contents/OWNERS" \
-              -H "Accept: application/vnd.github.raw" |
-              yq '.reviewers[], .approvers[]'
-          ); then
-            reason="Failed to read reviewers and approvers from OWNERS."
-            echo "error=${reason}" >> "$GITHUB_OUTPUT"
-            echo "::error::${reason}"
-            exit 1
-          fi
+      - name: Checkout workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
-          if ! grep -qix "${COMMENT_USER}" <<< "${owners}"; then
-            reason="User ${COMMENT_USER} is not in OWNERS reviewers or approvers."
-            echo "error=${reason}" >> "$GITHUB_OUTPUT"
-            echo "::warning::${reason}"
-            exit 1
-          fi
-
-      - name: Validate input
-        id: input
-        env:
-          # The one place the PR number is resolved: it is validated, then published as an output.
-          PR_NUMBER: ${{ inputs.pr_number || github.event.issue.number }}
-        run: |
-          fail() {
-            echo "::error::$1"
-            exit 1
-          }
-
-          # The input is also the write lock key, so aliases such as 00123 are invalid.
-          case "${PR_NUMBER}" in
-            '' | 0* | *[!0-9]*)
-              fail "Invalid PR number '${PR_NUMBER}': expected a positive number without leading zeros, e.g. 17000"
-              ;;
-          esac
-
-          echo "pr_number=${PR_NUMBER}" >> "$GITHUB_OUTPUT"
-          echo "Validated PR number: ${PR_NUMBER}"
-
-          # Docker reference syntax: lowercase components joined by '.', '_' or '-', with path
-          # levels separated by '/'.
-          component='[a-z0-9]+([._-][a-z0-9]+)*'
-
-          if ! echo "${KICBASE_REGISTRY}" | grep -Eqx "${component}(:[0-9]+)?"; then
-            fail "Invalid registry '${KICBASE_REGISTRY}': expected a host[:port], e.g. docker.io"
-          fi
-
-          if ! echo "${KICBASE_REPO}" | grep -Eqx "${component}"; then
-            fail "Invalid repo '${KICBASE_REPO}': expected one lowercase org or username, e.g. kicbase"
-          fi
-
-          # Image may include multiple path components (not supported by docker.io).
-          if ! echo "${KICBASE_IMAGE}" | grep -Eqx "${component}(/${component})*"; then
-            fail "Invalid image '${KICBASE_IMAGE}': expected a lowercase path without a tag, e.g. build"
-          fi
-
-          image_ref="${KICBASE_REGISTRY}/${KICBASE_REPO}/${KICBASE_IMAGE}"
-
-          echo "image_ref=${image_ref}" >> "$GITHUB_OUTPUT"
-          echo "Validated image reference: ${image_ref}"
-
-      # Export BUILD_MATRIX because strategy.matrix can read job outputs, but not workflow env.
-      - name: Export build matrix
-        id: build_matrix
-        run: |
-          build_matrix=$(jq --compact-output . <<< "$BUILD_MATRIX")
-          echo "build_matrix=${build_matrix}" >> "$GITHUB_OUTPUT"
-
-      # Pin the build to the resolved head. Even if an earlier check failed,
-      # read the PR metadata so the rejection comment can include the SHA.
-      - name: Resolve PR head
-        id: pr
-        if: always() && (steps.input.outputs.pr_number || github.event.issue.number)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ steps.input.outputs.pr_number || github.event.issue.number }}
-        run: |
-          pr_json=$(
-            gh pr view "${PR_NUMBER}" \
-              --repo "${GITHUB_REPOSITORY}" \
-              --json headRefOid,headRefName,headRepositoryOwner,headRepository
-          )
-          head_sha=$(jq --raw-output '.headRefOid' <<< "$pr_json")
-          pr_branch=$(jq --raw-output '.headRefName' <<< "$pr_json")
-          pr_repo=$(jq --raw-output '.headRepositoryOwner.login + "/" + .headRepository.name' <<< "$pr_json")
-          echo "head_sha=${head_sha}" >> "$GITHUB_OUTPUT"
-          echo "pr_repo=${pr_repo}" >> "$GITHUB_OUTPUT"
-          echo "pr_branch=${pr_branch}" >> "$GITHUB_OUTPUT"
-          echo "Resolved head: $head_sha ($pr_repo:$pr_branch)"
-
-      # The build runs PR code and publishes an image. Verify that the comment
-      # approves the head we are about to build, not an earlier revision. Reject it if:
-      # - The PR branch was force-pushed after approval.
-      # - GitHub has no pull_request workflow run for the current head, so we cannot verify its age.
-      # - GitHub created a pull_request workflow run for the current head after approval.
-      # Use GitHub-recorded timestamps, not commit dates the PR author can set.
-      - name: Verify comment
-        id: comment
-        # PRs from minikube-bot's fork can only be pushed to by maintainers.
-        if: github.event_name == 'issue_comment' && steps.pr.outputs.pr_repo != 'minikube-bot/minikube'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ steps.input.outputs.pr_number }}
-          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
-          PR_REPO: ${{ steps.pr.outputs.pr_repo }}
-          PR_BRANCH: ${{ steps.pr.outputs.pr_branch }}
-          PR_CREATED_AT: ${{ github.event.issue.created_at }}
-          COMMENT_AT: ${{ github.event.comment.created_at }}
-        run: |
-          fail() {
-            echo "error=$1" >> "$GITHUB_OUTPUT"
-            echo "::error::$1${2+: $2}"
-            exit 1
-          }
-
-          # A force-push invalidates an earlier approval, even if it restores an old head.
-          if ! late_force_pushes=$(
-            gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/events?per_page=100" \
-              --jq '
-                .[]
-                | select(.event == "head_ref_force_pushed" and .created_at > env.COMMENT_AT)
-                | .created_at
-              '
-          ); then
-            fail "Failed to check for force pushes after the approval comment" "pr=${PR_NUMBER}"
-          fi
-
-          if [[ -n "${late_force_pushes}" ]]; then
-            fail \
-              "PR was force pushed after the approval comment; comment ${COMMAND} again" \
-              "force_pushed=${late_force_pushes//$'\n'/,} comment=${COMMENT_AT}"
-          fi
-
-          # GitHub searches for the head SHA across all PRs in the repository.
-          # A run for the same commit in another PR does not tell us when it became
-          # the head of this PR. We cannot filter by PR number because pull_requests
-          # can be empty for runs from forks.
-          #
-          # Match the source repository and branch to exclude runs from other forks
-          # or branches. If the author reused the branch, ignore runs created before
-          # this PR was opened.
-          head_info="repo=${PR_REPO}, branch=${PR_BRANCH}, head=${HEAD_SHA}"
-          if ! last_pushed_at=$(
-            gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${HEAD_SHA}&event=pull_request&per_page=100" \
-              --jq '
-                [
-                  .workflow_runs[]
-                  | select(
-                      .head_repository.full_name == env.PR_REPO and
-                      .head_branch == env.PR_BRANCH and
-                      .created_at >= env.PR_CREATED_AT
-                    )
-                  | .created_at
-                ] | max // empty
-              '
-          ); then
-            fail "Failed to check workflow runs for the PR head" "${head_info}"
-          fi
-
-          # Without a recorded run, we cannot establish that the head predates approval.
-          if [[ -z "${last_pushed_at}" ]]; then
-            fail \
-              "Could not determine when the PR head was pushed. Comment ${COMMAND} again once a PR workflow run is recorded" \
-              "No matching pull_requests workflow runs found: ${head_info}, created=${PR_CREATED_AT}"
-          fi
-
-          # Reject approval that predates the run. This also covers comments made in
-          # the few seconds between a push and GitHub creating the run.
-          if [[ "${last_pushed_at}" > "${COMMENT_AT}" ]]; then
-            fail \
-              "PR head was pushed after the approval comment; comment ${COMMAND} again" \
-              "${head_info}, pushed=${last_pushed_at}, comment=${COMMENT_AT}"
-          fi
-
-      # Use the same PR head as the build, including any release version bump.
-      - name: Derive the image tag from the PR's minikube version
-        id: tag
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ steps.input.outputs.pr_number }}
-          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
-        run: |
-          fail() {
-            echo "error=$1" >> "$GITHUB_OUTPUT"
-            echo "::error::$1"
-            exit 1
-          }
-
-          if ! version=$(
-            gh api "repos/${GITHUB_REPOSITORY}/contents/VERSION?ref=${HEAD_SHA}" \
-              -H "Accept: application/vnd.github.raw"
-          ); then
-            fail "Failed to read VERSION at ${HEAD_SHA}"
-          fi
-
-          # Require SemVer without prerelease or build metadata.
-          number='(0|[1-9][0-9]*)'
-          if [[ ! "$version" =~ ^v${number}\.${number}\.${number}$ ]]; then
-            fail "Invalid VERSION at ${HEAD_SHA}: expected vMAJOR.MINOR.PATCH"
-          fi
-
-          kic_version="${version}-$(date +%s)-${PR_NUMBER}"
-          echo "kic_version=${kic_version}" >> "$GITHUB_OUTPUT"
-          echo "Using KIC version: $kic_version"
-
-      - name: Set pending status
-        id: status
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
-        run: |
-          gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
-            --silent \
-            -X POST \
-            -f state=pending \
-            -f context="${STATUS_CONTEXT}" \
-            -f target_url="${RUN_URL}" \
-            -f description="Building kicbase image..."
-
-      # Only runs admitted by the start job's condition get a comment. A failed
-      # notification must not prevent an otherwise successful start from building.
-      - name: Post start comment
-        if: always() && (steps.input.outputs.pr_number || github.event.issue.number)
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ steps.input.outputs.pr_number || github.event.issue.number }}
-          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
-          STATUS_OUTCOME: ${{ steps.status.outcome }}
-          ERROR: ${{ steps.owners.outputs.error || steps.comment.outputs.error || steps.tag.outputs.error }}
-        run: |
-          if [ "${STATUS_OUTCOME}" = success ]; then
-            emoji=😄
-            result=started
-          else
-            emoji=❌
-            result="did not start"
-          fi
-
-          body="${emoji} Hey @${GITHUB_ACTOR}, kicbase [run ${GITHUB_RUN_NUMBER}#${GITHUB_RUN_ATTEMPT}](${ATTEMPT_URL}) ${result}${HEAD_SHA:+ for ${HEAD_SHA}}"
-          if [ "${STATUS_OUTCOME}" != success ]; then
-            details="${ERROR:-Check the logs in the linked run for more details.}"
-            body="${body}
-
-          ${details}"
-          fi
-          gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body "${body}"
+      - uses: ./.github/actions/build/start
+        id: start
+        with:
+          target: ${{ github.workflow }}
+          status_context: ${{ env.STATUS_CONTEXT }}
+          matrix: ${{ env.BUILD_MATRIX }}
+          pr_number: ${{ inputs.pr_number || github.event.issue.number }}
+          registry: ${{ inputs.registry || vars.KICBASE_REGISTRY }}
+          repo: ${{ inputs.repo || vars.KICBASE_REPO }}
+          image: ${{ inputs.image || vars.KICBASE_IMAGE }}
 
   build:
     name: build (${{ matrix.arch }})
@@ -443,83 +188,37 @@ jobs:
   push:
     needs: [start, build]
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      contents: read
     concurrency:
       group: pr-${{ needs.start.outputs.pr_number }}-push-kicbase
       cancel-in-progress: true
     outputs:
-      kicbase_json: ${{ steps.publish.outputs.kicbase_json }}
+      kicbase_json: ${{ steps.push.outputs.content }}
     steps:
-      - name: Download kicbase images
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Checkout workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          pattern: kicbase-*.tar
-          path: ${{ runner.temp }}/kicbase-images
-          merge-multiple: true
-          skip-decompress: true
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
-      - name: Install Skopeo
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y skopeo
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: ./.github/actions/build/push-image
+        id: push
         with:
-          driver: docker
-
-      - name: Log in to container registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ${{ env.KICBASE_REGISTRY }}
-          username: ${{ secrets.QUAY_IO_BUILD_USER }}
-          password: ${{ secrets.QUAY_IO_BUILD_PASSWORD }}
-
-      - name: Publish kicbase image
-        id: publish
-        env:
-          IMAGE_REF: ${{ needs.start.outputs.image_ref }}
-          KIC_VERSION: ${{ needs.start.outputs.kic_version }}
-          PR_NUMBER: ${{ needs.start.outputs.pr_number }}
-        run: |
-          # Publish only the workflow's expected archives, by digest and without temporary tags.
-          arches=$(jq --raw-output '.[].arch' <<< "$BUILD_MATRIX")
-          image_refs=()
-          for arch in $arches; do
-            archive="oci-archive:$RUNNER_TEMP/kicbase-images/kicbase-$arch.tar"
-            digest=$(skopeo inspect --format '{{.Digest}}' "$archive")
-            skopeo copy --preserve-digests "$archive" "docker://$IMAGE_REF@$digest"
-            image_refs+=("$IMAGE_REF@$digest")
-          done
-
-          tag="$IMAGE_REF:$KIC_VERSION"
-          pr_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$PR_NUMBER"
-          metadata_file="$RUNNER_TEMP/kicbase-metadata.json"
-
-          # Record the source PR and build version on the index, not the platform images.
-          docker buildx imagetools create \
-            --tag "$tag" \
-            --annotation "index:io.k8s.minikube.build.pr-url=$pr_url" \
-            --annotation "index:org.opencontainers.image.version=$KIC_VERSION" \
-            --metadata-file "$metadata_file" \
-            "${image_refs[@]}"
-
-          # Generate one metadata record for the PR update and completion comment.
-          digest=$(jq --exit-status --raw-output '."containerimage.descriptor".digest' "$metadata_file")
-          kicbase_json=$(jq --null-input --compact-output \
-            --arg version "$KIC_VERSION" \
-            --arg source "oci://$IMAGE_REF" \
-            --arg digest "$digest" \
-            '{version: $version, sources: [$source], digests: {index: $digest}}')
-          printf 'kicbase_json=%s\n' "$kicbase_json" >> "$GITHUB_OUTPUT"
+          pr_number: ${{ needs.start.outputs.pr_number }}
+          image_ref: ${{ needs.start.outputs.image_ref }}
+          version: ${{ needs.start.outputs.kic_version }}
+          architectures: ${{ join(fromJSON(env.BUILD_MATRIX).*.arch, ',') }}
+          artifact_template: kicbase-{arch}.tar
+          registry_user: ${{ secrets.QUAY_IO_BUILD_USER }}
+          registry_password: ${{ secrets.QUAY_IO_BUILD_PASSWORD }}
 
   update:
     needs: [start, build, push]
     outputs:
-      update_head_sha: ${{ steps.push.outputs.head_sha }}
-    # contents: write is for a fork run, where the push uses the fork's
-    # GITHUB_TOKEN (FORK_GITHUB_TOKEN) to update its own PR branch. Upstream
-    # pushes with MINIKUBE_BOT_PAT instead.
+      update_head_sha: ${{ steps.update.outputs.head_sha }}
+    # contents: write lets a fork update its own PR branch with github.token.
+    # Upstream pushes with MINIKUBE_BOT_PAT instead.
     permissions:
       contents: write
       statuses: read
@@ -529,95 +228,34 @@ jobs:
       cancel-in-progress: false
       queue: max
     steps:
-      - name: Check kicbase status ownership
-        id: ownership
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HEAD_SHA: ${{ needs.start.outputs.head_sha }}
-        run: |
-          # The combined status contains only the latest status for each context.
-          if ! status_target_url=$(
-            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/status?per_page=100" \
-              --jq '.statuses[] | select(.context == env.STATUS_CONTEXT) | .target_url // empty'
-          ); then
-            echo "::error::Failed to fetch the kicbase commit status."
-            exit 1
-          fi
-          if [ -z "${RUN_URL}" ] || [ "${status_target_url}" != "${RUN_URL}" ]; then
-            echo "::warning::This run no longer owns the kicbase commit status; skipping updates and reporting."
-            exit 0
-          fi
-          echo 'valid=true' >> "$GITHUB_OUTPUT"
-
-      - name: Checkout repository
-        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
+      - name: Checkout workflow revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Checkout PR branch
-        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ needs.start.outputs.pr_number }}
-          EXPECTED_SHA: ${{ needs.start.outputs.head_sha }}
-        run: |
-          gh pr checkout "${PR_NUMBER}"
-          if [ "$(git rev-parse HEAD)" != "${EXPECTED_SHA}" ]; then
-            echo "::error::PR HEAD ($(git rev-parse HEAD)) changed during build (expected ${EXPECTED_SHA})"
-            exit 1
-          fi
-
-      - name: Update PR with new kicbase image
-        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
-        env:
-          KICBASE_JSON: ${{ needs.push.outputs.kicbase_json }}
-        run: |
-          # Write pretty-printed JSON and fail on empty input.
-          jq --exit-status . <<< "$KICBASE_JSON" > pkg/minikube/build/kicbase.json
-
-      - name: Commit and push updated kicbase reference
-        id: push
-        if: steps.ownership.outputs.valid == 'true' && needs.build.result == 'success'
-        env:
-          # Non-empty fallback: gh treats an empty GH_TOKEN as unset and
-          # would otherwise fall back to GITHUB_TOKEN.
-          MINIKUBE_BOT_PAT: ${{ secrets.MINIKUBE_BOT_PAT || 'missing minikube bot pat' }}
-          # Deliberately not named GITHUB_TOKEN: gh falls back to it when
-          # GH_TOKEN is empty.
-          FORK_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          KIC_VERSION: ${{ needs.start.outputs.kic_version }}
-        run: |
-          # Select by repository, not by whether the secret happens to be set.
-          # MINIKUBE_BOT_PAT exists only in kubernetes/minikube; a fork has no
-          # bot PAT and uses its own GITHUB_TOKEN for its own PR branch.
-          if [ "${GITHUB_REPOSITORY}" = "kubernetes/minikube" ]; then
-            export GH_TOKEN="${MINIKUBE_BOT_PAT}"
-          else
-            export GH_TOKEN="${FORK_GITHUB_TOKEN}"
-          fi
-          gh auth setup-git
-          git config user.name "minikube-bot"
-          git config user.email "20374350+minikube-bot@users.noreply.github.com"
-          git commit -am "Updating kicbase image to ${KIC_VERSION}"
-          git push
-          echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/build/update
+        id: update
+        with:
+          target: ${{ github.workflow }}
+          status_context: ${{ env.STATUS_CONTEXT }}
+          pr_number: ${{ needs.start.outputs.pr_number }}
+          head_sha: ${{ needs.start.outputs.head_sha }}
+          filename: ${{ env.FILENAME }}
+          content: ${{ needs.push.outputs.kicbase_json }}
+          # A missing upstream PAT must not fall back to github.token.
+          token: >-
+            ${{ github.repository != 'kubernetes/minikube'
+                && github.token
+                || secrets.MINIKUBE_BOT_PAT }}
 
   finish:
     needs: [start, build, push, update]
     if: always() && needs.start.result == 'success'
-    env:
-      IMAGE_RESULT: ${{ needs.build.result == 'success' && needs.push.result || needs.build.result }}
-      START_HEAD_SHA: ${{ needs.start.outputs.head_sha }}
-      UPDATE_HEAD_SHA: ${{ needs.update.outputs.update_head_sha }}
-      RUN_SUCCEEDED: ${{ needs.update.result == 'success' && needs.update.outputs.update_head_sha != '' }}
-      RUN_CANCELED: >-
-        ${{ needs.build.result == 'cancelled' ||
-            needs.push.result == 'cancelled' ||
-            needs.update.result == 'cancelled' }}
     permissions:
       actions: read
       checks: read
+      contents: read
       statuses: write
       pull-requests: write
     runs-on: ubuntu-latest
@@ -626,163 +264,21 @@ jobs:
       cancel-in-progress: false
       queue: max
     steps:
-      - name: Check kicbase status ownership
-        id: ownership
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # The combined status contains only the latest status for each context.
-          if ! status_target_url=$(
-            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${START_HEAD_SHA}/status?per_page=100" \
-              --jq '.statuses[] | select(.context == env.STATUS_CONTEXT) | .target_url // empty'
-          ); then
-            echo "::error::Failed to fetch the kicbase commit status."
-            exit 1
-          fi
-          if [ "${status_target_url}" = "${RUN_URL}" ]; then
-            echo 'valid=true' >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::This run no longer owns the kicbase commit status"
-            echo 'valid=false' >> "$GITHUB_OUTPUT"
-          fi
+      - name: Checkout workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
-      # On success, replace the pending status on the original head with success
-      # and post success on the new head so it shows up in the PR checks.
-      # If build, push, or update fails, post failure on the original head only
-      # (or error if canceled).
-      - name: Set completion status
-        id: status
-        if: always() && steps.ownership.outputs.valid == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          commits=("${START_HEAD_SHA}")
-
-          if [ "${RUN_SUCCEEDED}" = true ]; then
-            state=success
-            result=succeeded
-            commits+=("${UPDATE_HEAD_SHA}")
-          elif [ "${RUN_CANCELED}" = true ]; then
-            state=error  # The commit status API has no cancelled state.
-            result=canceled
-          else
-            state=failure
-            result=failed
-          fi
-
-          for status_sha in "${commits[@]}"; do
-            gh api "repos/${GITHUB_REPOSITORY}/statuses/${status_sha}" \
-              --silent \
-              -X POST \
-              -f state="${state}" \
-              -f context="${STATUS_CONTEXT}" \
-              -f target_url="${RUN_URL}" \
-              -f description="Build kicbase image ${result}"
-          done
-
-      - name: Check whether a newer run replaced this run
-        id: run
-        if: always() && env.IMAGE_RESULT == 'cancelled'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # GitHub attaches cancellation annotations to the canceled job's check run.
-          # Use the current attempt even if start was not rerun.
-          run_path="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          if ! canceled_job_ids=$(
-            gh api --paginate \
-              "${run_path}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100" \
-              --jq '
-                .jobs[]
-                | select(.conclusion == "cancelled")
-                | select(.name == "push" or (.name | startswith("build (")))
-                | .id
-              '
-          ); then
-            echo "::warning::Failed to list canceled kicbase jobs."
-            exit 0
-          fi
-          # Keep the comment unless an annotation explicitly indicates replacement.
-          while IFS= read -r job_id; do
-            [ -n "${job_id}" ] || continue
-            check_path="repos/${GITHUB_REPOSITORY}/check-runs/${job_id}"
-            if ! replacement=$(
-              gh api --paginate "${check_path}/annotations?per_page=100" \
-                --jq '.[] | .message | select(startswith("Canceling since a higher priority"))'
-            ); then
-              echo "::warning::Failed to read annotations for job ${job_id}."
-            elif [ -n "${replacement}" ]; then
-              echo "::warning::${replacement}"
-              echo 'replaced=true' >> "${GITHUB_OUTPUT}"
-              break
-            fi
-          done <<< "${canceled_job_ids}"
-
-      # Skip replaced runs, but still report when the ownership lookup fails.
-      - name: Post completion comment
-        id: comment
-        if: always() && steps.ownership.outputs.valid != 'false' && steps.run.outputs.replaced != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ needs.start.outputs.pr_number }}
-          KICBASE_JSON: ${{ needs.push.outputs.kicbase_json }}
-          STATUS_OWNED: ${{ steps.ownership.outputs.valid }}
-        run: |
-          image_details=""
-          if [ -n "$KICBASE_JSON" ]; then
-            formatted_yaml=$(yq --input-format=json --output-format=yaml '.' <<< "$KICBASE_JSON")
-            image_details="\`\`\`yaml
-          ${formatted_yaml}
-          \`\`\`"
-          fi
-
-          details=""
-          if [ "${RUN_SUCCEEDED}" = true ]; then
-            emoji=✅
-            result=succeeded
-            details=$(cat <<EOF
-          Updated the PR to reference a new kicbase image in ${UPDATE_HEAD_SHA}:
-
-          ${image_details}
-
-          Pull the changes locally if you want to test with them or update your PR further.
-          EOF
-            )
-          elif [ "${RUN_CANCELED}" = true ]; then
-            emoji=❌
-            result=canceled
-            details="Check the logs in the linked run for more details."
-          elif [ "${IMAGE_RESULT}" = success ] && [ -z "${UPDATE_HEAD_SHA}" ]; then
-            emoji=❌
-            result=failed
-            details="Built a new kicbase image, but the PR was not updated:
-
-          ${image_details}"
-
-            if [ "${STATUS_OWNED}" = true ]; then
-              formatted_json=$(jq . <<< "$KICBASE_JSON")
-              manual_command="cat > pkg/minikube/build/kicbase.json <<'EOF'
-          ${formatted_json}
-          EOF"
-              details=$(cat <<EOF
-          ${details}
-
-          To update the PR, run this command, then commit and push the change:
-
-          \`\`\`
-          ${manual_command}
-          \`\`\`
-          EOF
-              )
-            fi
-          else
-            emoji=❌
-            result=failed
-            details="Check the logs in the linked run for the failing step."
-          fi
-
-          gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body-file - <<EOF
-          ${emoji} Hey @${GITHUB_ACTOR}, kicbase [run ${GITHUB_RUN_NUMBER}#${GITHUB_RUN_ATTEMPT}](${ATTEMPT_URL}) ${result} for ${START_HEAD_SHA}
-
-          ${details}
-          EOF
+      - uses: ./.github/actions/build/finish
+        with:
+          target: ${{ github.workflow }}
+          status_context: ${{ env.STATUS_CONTEXT }}
+          pr_number: ${{ needs.start.outputs.pr_number }}
+          head_sha: ${{ needs.start.outputs.head_sha }}
+          filename: ${{ env.FILENAME }}
+          content: ${{ needs.push.outputs.kicbase_json }}
+          update_head_sha: ${{ needs.update.outputs.update_head_sha }}
+          build_result: ${{ needs.build.result }}
+          push_result: ${{ needs.push.result }}
+          update_result: ${{ needs.update.result }}

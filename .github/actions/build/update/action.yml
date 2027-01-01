@@ -1,0 +1,118 @@
+name: Update a PR with build metadata
+description: Commit published build metadata to the approved PR head.
+inputs:
+  target:
+    description: Build target name used in messages.
+    required: true
+  status_context:
+    description: Commit status context used to check run ownership.
+    required: true
+  pr_number:
+    description: Pull request number to update.
+    required: true
+  head_sha:
+    description: Approved PR head commit.
+    required: true
+  filename:
+    description: Metadata file path relative to the PR repository root.
+    required: true
+  content:
+    description: Published JSON metadata to write, containing a non-empty version string.
+    required: true
+  token:
+    description: Git credential for pushing the metadata commit.
+    required: true
+outputs:
+  head_sha:
+    description: Pushed commit SHA, empty if no commit was pushed.
+    value: ${{ steps.push.outputs.head_sha }}
+runs:
+  using: composite
+  steps:
+    - name: Check build status ownership
+      id: ownership
+      shell: bash -e {0}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TARGET: ${{ inputs.target }}
+        STATUS_CONTEXT: ${{ inputs.status_context }}
+        HEAD_SHA: ${{ inputs.head_sha }}
+      run: |
+        run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+
+        # The combined status contains only the latest status for each context.
+        if ! status_target_url=$(
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/status?per_page=100" \
+            --jq '.statuses[] | select(.context == env.STATUS_CONTEXT) | .target_url // empty'
+        ); then
+          echo "::error::Failed to fetch the ${TARGET} commit status."
+          exit 1
+        fi
+        if [ "${status_target_url}" != "${run_url}" ]; then
+          echo "::warning::This run no longer owns the ${TARGET} commit status; skipping updates and reporting."
+          exit 0
+        fi
+        echo 'valid=true' >> "$GITHUB_OUTPUT"
+
+    - name: Checkout PR branch
+      if: steps.ownership.outputs.valid == 'true'
+      shell: bash -e {0}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ inputs.pr_number }}
+        EXPECTED_SHA: ${{ inputs.head_sha }}
+      run: |
+        # Keep the PR checkout outside GITHUB_WORKSPACE. We run update once per job,
+        # so fail if the directory already exists rather than reuse or delete it.
+        pr_dir="${RUNNER_TEMP}/build-update"
+        mkdir "${pr_dir}"
+        cd "${pr_dir}"
+        git init
+        git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+        gh pr checkout "${PR_NUMBER}"
+        if [ "$(git rev-parse HEAD)" != "${EXPECTED_SHA}" ]; then
+          echo "::error::PR HEAD ($(git rev-parse HEAD)) changed during build (expected ${EXPECTED_SHA})"
+          exit 1
+        fi
+
+    - name: Write published metadata
+      if: steps.ownership.outputs.valid == 'true'
+      shell: bash -e {0}
+      working-directory: ${{ runner.temp }}/build-update
+      env:
+        FILENAME: ${{ inputs.filename }}
+        CONTENT: ${{ inputs.content }}
+      run: |
+        if [ -z "$CONTENT" ]; then
+          echo "::error::Missing published image metadata."
+          exit 1
+        fi
+        # Check the full path because -f follows symlinks, including in parent directories.
+        if ! [[ -f "$FILENAME" && "$(realpath -- "$FILENAME")" == "$(pwd -P)/$FILENAME" ]]; then
+          echo "::error::The metadata file must be a regular file in the PR checkout with no symlinks in its path."
+          exit 1
+        fi
+        # Write pretty-printed JSON.
+        jq --exit-status . <<< "$CONTENT" > "$FILENAME"
+
+    - name: Commit and push published metadata
+      id: push
+      if: steps.ownership.outputs.valid == 'true'
+      shell: bash -e {0}
+      working-directory: ${{ runner.temp }}/build-update
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        TARGET: ${{ inputs.target }}
+        FILENAME: ${{ inputs.filename }}
+      run: |
+        if [ -z "$GH_TOKEN" ]; then
+          echo "::error::Missing token for pushing build metadata."
+          exit 1
+        fi
+        version=$(jq --exit-status --raw-output '.version' "$FILENAME")
+        gh auth setup-git
+        git config user.name "minikube-bot"
+        git config user.email "20374350+minikube-bot@users.noreply.github.com"
+        git commit -am "Updating ${TARGET} image to ${version}"
+        git push
+        echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
