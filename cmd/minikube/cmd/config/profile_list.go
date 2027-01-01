@@ -84,11 +84,17 @@ func printProfilesTable(options *run.CommandOptions) {
 	validProfiles, invalidProfiles, err := listProfiles()
 
 	if err != nil {
+		if !config.IsNotExist(err) {
+			exit.Error(reason.InternalListConfig, "error loading profiles", err)
+		}
 		klog.Warningf("error loading profiles: %v", err)
 	}
 
 	if len(validProfiles) == 0 {
-		exit.Message(reason.UsageNoProfileRunning, "No minikube profile was found.")
+		// Like 'kubectl get' and 'docker ps', an empty list is not an error.
+		out.ErrT(style.Empty, "No minikube profile was found.")
+		warnInvalidProfiles(invalidProfiles)
+		return
 	}
 
 	updateProfilesStatus(validProfiles, options)
@@ -118,15 +124,23 @@ func updateProfilesStatus(profiles []*config.Profile, options *run.CommandOption
 func profileStatus(p *config.Profile, api libmachine.API) cluster.State {
 	cps := config.ControlPlanes(*p.Config)
 	if len(cps) == 0 {
-		exit.Message(reason.GuestCpConfig, "No control-plane nodes found.")
+		klog.Warningf("profile %q has no control-plane nodes", p.Name)
+		return cluster.State{
+			BaseState: cluster.BaseState{
+				Name:       p.Name,
+				StatusName: "Error",
+				StatusCode: cluster.Error,
+			},
+		}
 	}
 	statuses, err := cluster.GetStatus(api, p.Config)
 	if err != nil {
 		klog.Errorf("error getting statuses: %v", err)
 		return cluster.State{
 			BaseState: cluster.BaseState{
-				Name:       "Unknown",
-				StatusCode: 520,
+				Name:       p.Name,
+				StatusName: "Unknown",
+				StatusCode: cluster.Unknown,
 			},
 		}
 	}
@@ -160,14 +174,16 @@ func profilesToTableData(profiles []*config.Profile) [][]string {
 	currentProfile := ClusterFlagValue()
 	for _, p := range profiles {
 		cpIP := p.Config.KubernetesConfig.APIServerHAVIP
-		cpPort := p.Config.APIServerPort
+		cpPort := strconv.Itoa(p.Config.APIServerPort)
 		if !config.IsHA(*p.Config) {
 			cp, err := config.ControlPlane(*p.Config)
 			if err != nil {
-				exit.Error(reason.GuestCpConfig, "error getting control-plane node", err)
+				klog.Warningf("profile %q: error getting control-plane node: %v", p.Name, err)
+				cpIP, cpPort = "", ""
+			} else {
+				cpIP = cp.IP
+				cpPort = strconv.Itoa(cp.Port)
 			}
-			cpIP = cp.IP
-			cpPort = cp.Port
 		}
 
 		k8sVersion := p.Config.KubernetesConfig.KubernetesVersion
@@ -185,7 +201,7 @@ func profilesToTableData(profiles []*config.Profile) [][]string {
 		var row []string
 		if isDetailed {
 			row = []string{p.Name, p.Config.Driver, p.Config.KubernetesConfig.ContainerRuntime,
-				cpIP, strconv.Itoa(cpPort), k8sVersion, p.Status, strconv.Itoa(len(p.Config.Nodes)), c, k}
+				cpIP, cpPort, k8sVersion, p.Status, strconv.Itoa(len(p.Config.Nodes)), c, k}
 		} else {
 			row = []string{p.Name, p.Config.Driver, p.Config.KubernetesConfig.ContainerRuntime,
 				cpIP, k8sVersion, p.Status, strconv.Itoa(len(p.Config.Nodes)), c, k}
@@ -242,7 +258,7 @@ func printProfilesJSON(options *run.CommandOptions) {
 		body["error"] = err
 		jsonString, _ := json.Marshal(body)
 		os.Stdout.Write(jsonString)
-		os.Exit(reason.ExGuestError)
+		os.Exit(reason.InternalListConfig.ExitCode)
 	}
 }
 
