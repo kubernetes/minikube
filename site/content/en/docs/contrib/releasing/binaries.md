@@ -103,6 +103,10 @@ WARNING: The Brew cask automation is error-prone. please ensure that a PR was cr
 
 Verify release checksums by running `make check-release`
 
+For release candidates and final releases, follow
+[Testing the Windows installer]({{< relref "/docs/contrib/windows-installer" >}})
+using the installer published for the exact tag.
+
 ## Update docs
 
 If there are major changes, please send a PR to update <https://kubernetes.io/docs/setup/learning-environment/minikube/>

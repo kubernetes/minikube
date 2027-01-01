@@ -20,6 +20,11 @@ Unit tests are run on Travis before code is merged. To run as part of a developm
 make test
 ```
 
+## Installer tests
+
+See [Testing the Windows installer]({{< relref "/docs/contrib/windows-installer" >}})
+to verify silent install, the installed binary, and uninstall on a clean Windows machine.
+
 ## Integration Tests
 
 ### The basics
