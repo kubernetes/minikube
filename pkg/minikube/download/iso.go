@@ -172,11 +172,17 @@ func downloadISO(isoURL string, digests *Digests, externalChecksum bool) (string
 	out.Step(style.ISODownload, "Downloading VM boot image ...")
 
 	src := isoURL
+	sep := "?"
+	if u.RawQuery != "" {
+		sep = "&"
+	}
 	switch {
 	case digests != nil && digests.Image != "":
-		src += "?checksum=" + digests.Image
+		src += sep + "checksum=" + digests.Image
 	case externalChecksum:
-		src += "?checksum=file:" + isoURL + ".sha256"
+		sidecar := *u
+		sidecar.Path += ".sha256"
+		src += sep + "checksum=file:" + sidecar.String()
 	}
 
 	if err := download(src, dst); err != nil {
