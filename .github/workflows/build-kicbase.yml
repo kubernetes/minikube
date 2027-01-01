@@ -1,4 +1,4 @@
-name: kicbase
+name: Build Kicbase
 on:
   issue_comment:
     types: [created]
@@ -22,6 +22,7 @@ on:
         required: false
 
 env:
+  TARGET: kicbase
   GOPROXY: https://proxy.golang.org
   GO_VERSION: '1.27.4'
   # Build matrix entries for the architectures we publish.
@@ -34,7 +35,7 @@ env:
     ]
   FILENAME: pkg/minikube/build/kicbase.json
   # Shared commit status context for start, update, and finish.
-  STATUS_CONTEXT: Kicbase / build
+  STATUS_CONTEXT: Build / Kicbase
 
 permissions:
   contents: read
@@ -43,7 +44,7 @@ jobs:
   start:
     # Manual dispatch starts this job without a comment. For a new comment, require all three:
     # - The comment is on a pull request, not an issue.
-    # - /build-<workflow name> appears on a line by itself.
+    # - /build-kicbase appears on a line by itself.
     # - The commenter is minikube-bot or has OWNER, MEMBER, or COLLABORATOR association.
     # Once the job starts, non-bot members and collaborators must also be listed
     # as reviewers or approvers in OWNERS.
@@ -58,11 +59,11 @@ jobs:
         (
           contains(
             format('{0}{1}{0}', fromJSON('"\n"'), github.event.comment.body),
-            format('{0}/build-{1}{0}', fromJSON('"\n"'), github.workflow)
+            format('{0}/build-kicbase{0}', fromJSON('"\n"'))
           ) ||
           contains(
             format('{0}{1}{0}', fromJSON('"\n"'), github.event.comment.body),
-            format('{0}/build-{1}{2}', fromJSON('"\n"'), github.workflow, fromJSON('"\r\n"'))
+            format('{0}/build-kicbase{1}', fromJSON('"\n"'), fromJSON('"\r\n"'))
           )
         ) &&
         (
@@ -96,7 +97,7 @@ jobs:
       - uses: ./.github/actions/build/start
         id: start
         with:
-          target: ${{ github.workflow }}
+          target: ${{ env.TARGET }}
           status_context: ${{ env.STATUS_CONTEXT }}
           matrix: ${{ env.BUILD_MATRIX }}
           pr_number: ${{ inputs.pr_number || github.event.issue.number }}
@@ -237,7 +238,7 @@ jobs:
       - uses: ./.github/actions/build/update
         id: update
         with:
-          target: ${{ github.workflow }}
+          target: ${{ env.TARGET }}
           status_context: ${{ env.STATUS_CONTEXT }}
           pr_number: ${{ needs.start.outputs.pr_number }}
           head_sha: ${{ needs.start.outputs.head_sha }}
@@ -272,7 +273,7 @@ jobs:
 
       - uses: ./.github/actions/build/finish
         with:
-          target: ${{ github.workflow }}
+          target: ${{ env.TARGET }}
           status_context: ${{ env.STATUS_CONTEXT }}
           pr_number: ${{ needs.start.outputs.pr_number }}
           head_sha: ${{ needs.start.outputs.head_sha }}
