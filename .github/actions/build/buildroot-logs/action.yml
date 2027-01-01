@@ -1,0 +1,122 @@
+name: Collect Buildroot results
+description: Upload the full build log, configuration, timings, graphs, and runner statistics
+
+inputs:
+  artifact-name:
+    description: Name of the results archive without the .tar.gz suffix
+    required: true
+  build-log:
+    description: Path to the unfiltered build log
+    required: true
+  buildroot-output:
+    description: Path to the Buildroot output directory
+    required: true
+  ccache-dir:
+    description: Cache directory, defaulting to $HOME/.buildroot-ccache
+    required: false
+
+runs:
+  using: composite
+  steps:
+    - name: Record runner statistics
+      shell: bash -e -o pipefail {0}
+      env:
+        ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        BUILDROOT_OUTPUT: ${{ inputs.buildroot-output }}
+        CACHE_DIR: ${{ inputs.ccache-dir }}
+      run: |
+        cache_dir="${CACHE_DIR:-$HOME/.buildroot-ccache}"
+        {
+          echo 'Runner load:'
+          uptime
+          echo 'Memory:'
+          free -h
+          echo 'Disk:'
+          df -h .
+          echo 'ccache size (MiB):'
+          if [[ -d "$cache_dir" ]]; then
+            du -sm "$cache_dir" || true
+          else
+            echo 'Cache directory not found.'
+          fi
+          if [[ -x "$BUILDROOT_OUTPUT/host/bin/ccache" ]]; then
+            echo 'ccache statistics:'
+            BR_CACHE_DIR="$cache_dir" "$BUILDROOT_OUTPUT/host/bin/ccache" -s || true
+          fi
+          echo 'Buildroot output size and breakdown (MiB):'
+          if [[ -d "$BUILDROOT_OUTPUT" ]]; then
+            du -m -d 1 "$BUILDROOT_OUTPUT" | sort -rn || true
+          else
+            echo 'Buildroot output directory not found.'
+          fi
+        } | tee "$RUNNER_TEMP/$ARTIFACT_NAME.runner-stats.log"
+
+    # Composite steps do not support timeout-minutes. Limit the graph commands
+    # individually so a timeout skips graphs without preventing artifact upload.
+    - name: Install build graph dependencies
+      id: graph-deps
+      shell: bash -e -o pipefail {0}
+      env:
+        BUILDROOT_OUTPUT: ${{ inputs.buildroot-output }}
+      run: |
+        [[ -s "$BUILDROOT_OUTPUT/build/build-time.log" ]] || exit 0
+        if ! python3 -c 'import matplotlib, numpy' 2>/dev/null; then
+          deps=$(mktemp -d "$RUNNER_TEMP/buildroot-graph-deps.XXXXXX")
+          if ! timeout --kill-after=10s 90s python3 -m pip install --quiet \
+              --target "$deps" matplotlib numpy; then
+            echo '::warning::Buildroot graph dependencies unavailable; skipping graphs.'
+            exit 0
+          fi
+          echo "python-path=$deps" >> "$GITHUB_OUTPUT"
+        fi
+        echo 'ready=true' >> "$GITHUB_OUTPUT"
+
+    - name: Generate build graphs
+      if: steps.graph-deps.outputs.ready == 'true'
+      shell: bash -e -o pipefail {0}
+      env:
+        BUILDROOT_OUTPUT: ${{ inputs.buildroot-output }}
+        GRAPH_PYTHON_PATH: ${{ steps.graph-deps.outputs.python-path }}
+      run: |
+        if [[ -n "$GRAPH_PYTHON_PATH" ]]; then
+          export PYTHONPATH="$GRAPH_PYTHON_PATH${PYTHONPATH:+:$PYTHONPATH}"
+        fi
+        timeout --kill-after=10s 90s make -C "$BUILDROOT_OUTPUT" graph-build || \
+          echo '::warning::Buildroot graph generation failed; uploading the timing log.'
+
+    - name: Archive build results
+      shell: bash -e -o pipefail {0}
+      env:
+        ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        BUILD_LOG: ${{ inputs.build-log }}
+        BUILDROOT_OUTPUT: ${{ inputs.buildroot-output }}
+      run: |
+        staging=$(mktemp -d "$RUNNER_TEMP/buildroot-logs.XXXXXX")
+        trap 'rm -rf "$staging"' EXIT
+        results="$staging/$ARTIFACT_NAME"
+        mkdir -p "$results/build"
+        cp "$RUNNER_TEMP/$ARTIFACT_NAME.runner-stats.log" "$results/runner-stats.log"
+        if [[ -f "$BUILD_LOG" ]]; then
+          cp "$BUILD_LOG" "$results/build.log"
+        fi
+        if [[ -f "$BUILDROOT_OUTPUT/.config" ]]; then
+          cp "$BUILDROOT_OUTPUT/.config" "$results/.config"
+        fi
+        if [[ -f "$BUILDROOT_OUTPUT/build/build-time.log" ]]; then
+          cp "$BUILDROOT_OUTPUT/build/build-time.log" "$results/build/"
+        fi
+        if [[ -d "$BUILDROOT_OUTPUT/graphs" ]]; then
+          cp -R "$BUILDROOT_OUTPUT/graphs" "$results/"
+        fi
+        tar -czf "$RUNNER_TEMP/$ARTIFACT_NAME.tar.gz" -C "$staging" "$ARTIFACT_NAME"
+
+    - name: Upload Buildroot results
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        # archive: false uploads the tar itself. The artifact name is the
+        # file name; the name input is ignored.
+        path: ${{ runner.temp }}/${{ inputs.artifact-name }}.tar.gz
+        archive: false
+        if-no-files-found: error
+        overwrite: true
+        retention-days: 14

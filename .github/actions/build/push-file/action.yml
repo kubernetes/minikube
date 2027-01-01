@@ -1,0 +1,144 @@
+name: Publish per-architecture files
+description: Publish a multi-platform OCI index and record its digest.
+inputs:
+  pr_number:
+    description: Source pull request number.
+    required: true
+  repository:
+    description: Destination repository including the registry, without a tag or digest.
+    required: true
+  version:
+    description: Build version used as the image tag.
+    required: true
+  architectures:
+    description: Comma-separated list of architectures to publish, without spaces (e.g. arm64,amd64).
+    required: true
+  artifact_type:
+    description: OCI artifact type for each platform manifest.
+    required: true
+  artifact_template:
+    description: Uploaded artifact filename template with an {arch} placeholder (e.g. toolchain-{arch}.tar.gz).
+    required: true
+  registry_user:
+    description: Username for the destination registry.
+    required: true
+  registry_password:
+    description: Password or token for the destination registry.
+    required: true
+outputs:
+  content:
+    description: JSON metadata for the published files.
+    value: ${{ steps.publish.outputs.content }}
+runs:
+  using: composite
+  steps:
+    - name: Resolve registry and download pattern
+      id: settings
+      shell: bash -e {0}
+      env:
+        REPOSITORY: ${{ inputs.repository }}
+        ARTIFACT_TEMPLATE: ${{ inputs.artifact_template }}
+        ARCHITECTURES: ${{ inputs.architectures }}
+      run: |
+        if [[ -z $ARCHITECTURES ]]; then
+          echo "::error::Missing architectures to publish."
+          exit 1
+        fi
+        if [[ $ARTIFACT_TEMPLATE != *'{arch}'* ]]; then
+          echo "::error::Artifact template must contain the {arch} placeholder."
+          exit 1
+        fi
+        # A single architecture needs no glob braces.
+        if [[ $ARCHITECTURES == *,* ]]; then
+          ARCHITECTURES="{$ARCHITECTURES}"
+        fi
+        echo "registry=${REPOSITORY%%/*}" >> "$GITHUB_OUTPUT"
+        echo "download_pattern=${ARTIFACT_TEMPLATE//'{arch}'/$ARCHITECTURES}" >> "$GITHUB_OUTPUT"
+
+    - name: Download files
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: ${{ steps.settings.outputs.download_pattern }}
+        path: ${{ runner.temp }}/build-push-file
+        merge-multiple: true
+        skip-decompress: true
+
+    - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
+      with:
+        version: 1.5.0
+
+    - name: Log in to container registry
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        registry: ${{ steps.settings.outputs.registry }}
+        username: ${{ inputs.registry_user }}
+        password: ${{ inputs.registry_password }}
+
+    - name: Publish files
+      id: publish
+      shell: bash -e -o pipefail {0}
+      working-directory: ${{ runner.temp }}/build-push-file
+      env:
+        REPOSITORY: ${{ inputs.repository }}
+        VERSION: ${{ inputs.version }}
+        PR_NUMBER: ${{ inputs.pr_number }}
+        ARTIFACT_TYPE: ${{ inputs.artifact_type }}
+        ARTIFACT_TEMPLATE: ${{ inputs.artifact_template }}
+        ARCHITECTURES: ${{ inputs.architectures }}
+      run: |
+        pr_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$PR_NUMBER"
+        IFS=, read -ra architectures <<< "$ARCHITECTURES"
+
+        # Set the platform on the matching child descriptor in the index.
+        set_platform() {
+            local manifest_digest=$1 arch=$2
+            jq --arg digest "$manifest_digest" --arg arch "$arch" '
+                (.manifests[] | select(.digest == $digest)).platform = {
+                    os: "linux",
+                    architecture: $arch
+                }
+            '
+        }
+
+        # Upload the architecture-specific files without tags; only the index is tagged.
+        manifest_digests=()
+        for arch in "${architectures[@]}"; do
+            filename=${ARTIFACT_TEMPLATE//'{arch}'/$arch}
+            manifest_digest=$(
+                oras push \
+                    --artifact-type "$ARTIFACT_TYPE" \
+                    --format 'go-template={{.digest}}' \
+                    "$REPOSITORY" \
+                    "./$filename:application/octet-stream"
+            )
+            manifest_digests+=("$manifest_digest")
+        done
+
+        # Annotate and publish the index. ORAS sets the creation timestamp.
+        # Use the descriptor returned by the push instead of resolving the tag again.
+        index=$(
+            oras manifest index create \
+                --annotation "io.k8s.minikube.build.pr-url=$pr_url" \
+                --annotation "org.opencontainers.image.version=$VERSION" \
+                --output - \
+                "$REPOSITORY:$VERSION" "${manifest_digests[@]}"
+        )
+
+        # Set platforms on the index descriptors instead of using --artifact-platform
+        # when pushing the images. Quay rejects the config generated by that flag.
+        for i in "${!architectures[@]}"; do
+            index=$(set_platform "${manifest_digests[i]}" "${architectures[i]}" <<< "$index")
+        done
+
+        descriptor=$(oras manifest push --descriptor "$REPOSITORY:$VERSION" - <<< "$index")
+        index_digest=$(jq -er '.digest' <<< "$descriptor")
+
+        # Builds are OCI-only. Release promotion adds blob digests for HTTPS downloads.
+        content=$(
+            jq -cn \
+                --arg version "$VERSION" \
+                --arg source "oci://$REPOSITORY" \
+                --arg index "$index_digest" \
+                '{version: $version, sources: [$source], digests: {index: $index}}'
+        )
+        printf 'content=%s\n' "$content" >> "$GITHUB_OUTPUT"

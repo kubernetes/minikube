@@ -1,0 +1,391 @@
+name: Build Toolchain
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "PR number to build and update"
+        type: string
+        required: true
+      repository:
+        description: "Override repository (blank: vars.TOOLCHAIN_REPOSITORY or quay.io/minikube/build/toolchain)"
+        type: string
+        required: false
+
+env:
+  TARGET: toolchain
+  # Build the SDK on the same Ubuntu release as the ISO, which failed on 26.04:
+  # https://github.com/kubernetes/minikube/issues/24396
+  BUILD_MATRIX: |-
+    [
+      {"arch":"amd64", "br_arch":"x86_64",  "runner":"ubuntu-24.04"},
+      {"arch":"arm64", "br_arch":"aarch64", "runner":"ubuntu-24.04-arm"}
+    ]
+  FILENAME: deploy/toolchain/toolchain.json
+  STATUS_CONTEXT: Build / Toolchain
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    # Manual dispatch starts this job without a comment. For a new comment, require all three:
+    # - The comment is on a pull request, not an issue.
+    # - /build-toolchain appears on a line by itself.
+    # - The commenter is minikube-bot or has OWNER, MEMBER, or COLLABORATOR association.
+    # Once the job starts, non-bot members and collaborators must also be listed
+    # as reviewers or approvers in OWNERS.
+    #
+    # GitHub preserves submitted line endings (see RamenDR/ramen#2965), so check
+    # for both LF and CRLF. Padding with LF lets the command match on the first
+    # line and on a final line without a newline.
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event.issue.pull_request != null &&
+        (
+          contains(
+            format('{0}{1}{0}', fromJSON('"\n"'), github.event.comment.body),
+            format('{0}/build-toolchain{0}', fromJSON('"\n"'))
+          ) ||
+          contains(
+            format('{0}{1}{0}', fromJSON('"\n"'), github.event.comment.body),
+            format('{0}/build-toolchain{1}', fromJSON('"\n"'), fromJSON('"\r\n"'))
+          )
+        ) &&
+        (
+          github.event.comment.user.login == 'minikube-bot' ||
+          contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+        )
+      )
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pr-${{ inputs.pr_number || github.event.issue.number }}-write
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      actions: read
+      contents: read
+      statuses: write
+      pull-requests: write
+    outputs:
+      pr_number: ${{ steps.start.outputs.pr_number }}
+      repository: ${{ steps.start.outputs.repository }}
+      build_matrix: ${{ steps.start.outputs.build_matrix }}
+      version: ${{ steps.start.outputs.version }}
+      head_sha: ${{ steps.start.outputs.head_sha }}
+    steps:
+      - name: Checkout workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/build/start
+        id: start
+        with:
+          target: ${{ env.TARGET }}
+          status_context: ${{ env.STATUS_CONTEXT }}
+          version_file: deploy/toolchain/VERSION
+          # Buildroot version format: YYYY.MM.PATCH (month 01-12), e.g. 2025.02.16.
+          version_pattern: '^[0-9]{4}\.(0[1-9]|1[0-2])\.[0-9]+$'
+          matrix: ${{ env.BUILD_MATRIX }}
+          pr_number: ${{ inputs.pr_number || github.event.issue.number }}
+          repository: ${{ inputs.repository || vars.TOOLCHAIN_REPOSITORY }}
+
+  build:
+    name: build (${{ matrix.arch }})
+    needs: start
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.start.outputs.build_matrix) }}
+    runs-on: ${{ matrix.runner }}
+    # A newer approved run can supersede each architecture independently.
+    concurrency:
+      group: pr-${{ needs.start.outputs.pr_number }}-build-toolchain-${{ matrix.arch }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    # Keep these outputs and the hashes step in sync with BUILD_MATRIX.
+    outputs:
+      hash_amd64: ${{ steps.hash.outputs.hash_amd64 }}
+      hash_arm64: ${{ steps.hash.outputs.hash_arm64 }}
+    env:
+      ARTIFACTS_DIR: toolchain-buildroot-logs-${{ matrix.arch }}
+      BUILD_LOG: toolchain-build-${{ matrix.arch }}.log
+      BR2_EXTERNAL: ../../deploy/iso/minikube-iso
+      # Dedicated tree for the toolchain SDK (not output-<arch>). ISO/test
+      # builds use O=output-<arch> and point BR2_TOOLCHAIN_EXTERNAL_PATH here.
+      # Using the same directory for both makes toolchain-external-custom try
+      # to symlink files onto themselves.
+      # Do not use O=output: that is Buildroot's default in-tree layout and
+      # keeps .config in the Buildroot source dir.
+      BR2_OUTPUT: toolchain-${{ matrix.br_arch }}
+    steps:
+      - name: Runner info
+        timeout-minutes: 1
+        run: |
+          echo "Arch: $(uname -m)"
+          echo "CPUs: $(nproc)"
+          echo "Load: $(uptime)"
+          echo "Memory:"
+          free -h | sed 's/^/  /'
+          echo "Disk:"
+          df -h . | sed 's/^/  /'
+
+      - name: Check out the approved PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.start.outputs.head_sha }}
+          persist-credentials: false
+
+      - name: Install dependencies
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc \
+            build-essential \
+            ca-certificates \
+            cmake \
+            cpio \
+            file \
+            git \
+            patch \
+            perl \
+            python3 \
+            rsync \
+            unzip \
+            wget \
+            xz-utils
+
+      - name: Clone buildroot
+        timeout-minutes: 2
+        # Based on the 'buildroot' target in Makefile
+        run: |
+          mkdir -p out
+          git clone --depth=1 --branch="$(<deploy/toolchain/VERSION)" \
+            https://github.com/buildroot/buildroot out/buildroot
+
+      - name: Patch buildroot
+        run: |
+          for p in deploy/iso/minikube-iso/patches/buildroot/*.patch; do
+            [ -f "$p" ] || continue
+            echo "Applying buildroot patch: $p"
+            (cd out/buildroot && patch -p1 -i "../../$p")
+          done
+
+      - name: Compute toolchain input hash and cache keys
+        id: hash
+        run: |
+          hash=$(deploy/toolchain/hash "${{ matrix.br_arch }}")
+          echo "hash_${{ matrix.arch }}=$hash" >> "$GITHUB_OUTPUT"
+          echo "TOOLCHAIN_HASH=$hash" >> "$GITHUB_ENV"
+          branch=$(<deploy/toolchain/VERSION)
+          echo "CACHE_BASE=toolchain-${branch//./-}" >> "$GITHUB_ENV"
+
+      - name: Restore download cache
+        id: cache-dl
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/buildroot/dl
+          # Sources are arch-independent, so both jobs share one cache per
+          # buildroot version. The key is exact; a buildroot upgrade misses
+          # and downloads sources once for that release.
+          key: ${{ env.CACHE_BASE }}-dl
+
+      - name: Restore ccache
+        id: cache-ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.buildroot-ccache
+          # Exact key is the buildroot version plus a hash of the toolchain
+          # settings. Unchanged inputs hit that cache. A toolchain setting
+          # change misses it and restores the closest older cache for this
+          # version and arch.
+          key: ${{ env.CACHE_BASE }}-ccache-${{ matrix.arch }}-${{ env.TOOLCHAIN_HASH }}
+          restore-keys: ${{ env.CACHE_BASE }}-ccache-${{ matrix.arch }}-
+
+      # Based on the 'iso-prepare-%' target in Makefile.
+      # TODO: replace arch-specific Config.in.tmpl files with a single
+      # Config.in using Kconfig arch conditionals, then remove this step.
+      - name: Prepare buildroot
+        run: |
+          cp deploy/iso/minikube-iso/arch/${{ matrix.br_arch }}/Config.in.tmpl \
+             deploy/iso/minikube-iso/Config.in
+
+      - name: Load buildroot defconfig
+        timeout-minutes: 1
+        run: |
+          make -C out/buildroot minikube_${{ matrix.br_arch }}_defconfig O="$BR2_OUTPUT"
+
+      - name: Build toolchain
+        # TODO: tune based on actual build times
+        timeout-minutes: 120
+        shell: bash -e -o pipefail {0}
+        run: |
+          # Full build output goes to build.log.
+          # Only >>> package status lines are shown in the workflow log.
+          make -C out/buildroot O="$BR2_OUTPUT" toolchain 2>&1 \
+            | tee "$BUILD_LOG" \
+            | grep --line-buffered -E '>>>'
+
+      # Save only on an exact-key miss, so unchanged inputs do not create
+      # another cache entry. A restored prefix match still saves the new key.
+      - name: Save ccache
+        if: success() && steps.cache-ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.buildroot-ccache
+          key: ${{ steps.cache-ccache.outputs.cache-primary-key }}
+
+      - name: Save download cache
+        if: success() && steps.cache-dl.outputs.cache-hit != 'true'
+        # Both arches save the same key. The first write wins; the other
+        # fails because the key already exists.
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/buildroot/dl
+          key: ${{ steps.cache-dl.outputs.cache-primary-key }}
+
+      - name: Pack toolchain
+        run: |
+          tar --create \
+              --gzip \
+              --directory "out/buildroot/$BR2_OUTPUT" \
+              --file "toolchain-${{ matrix.arch }}.tar.gz" \
+              host
+
+      - name: Upload toolchain
+        timeout-minutes: 10
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # archive: false uploads the tar itself. The artifact name is the
+          # file name; the name input is ignored.
+          path: toolchain-${{ matrix.arch }}.tar.gz
+          archive: false
+          retention-days: 14
+
+      - uses: ./.github/actions/build/buildroot-logs
+        if: always()
+        with:
+          artifact-name: ${{ env.ARTIFACTS_DIR }}
+          build-log: ${{ env.BUILD_LOG }}
+          buildroot-output: out/buildroot/${{ env.BR2_OUTPUT }}
+
+  push:
+    needs: [start, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: pr-${{ needs.start.outputs.pr_number }}-push-toolchain
+      cancel-in-progress: true
+    outputs:
+      toolchain_json: ${{ steps.hashes.outputs.content }}
+    steps:
+      - name: Checkout workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/build/push-file
+        id: push
+        with:
+          pr_number: ${{ needs.start.outputs.pr_number }}
+          repository: ${{ needs.start.outputs.repository }}
+          version: ${{ needs.start.outputs.version }}
+          architectures: ${{ join(fromJSON(env.BUILD_MATRIX).*.arch, ',') }}
+          artifact_type: application/vnd.io.k8s.minikube.toolchain.v1
+          artifact_template: toolchain-{arch}.tar.gz
+          registry_user: ${{ secrets.QUAY_IO_BUILD_USER }}
+          registry_password: ${{ secrets.QUAY_IO_BUILD_PASSWORD }}
+
+      - name: Record toolchain input hashes
+        id: hashes
+        env:
+          CONTENT: ${{ steps.push.outputs.content }}
+          HASH_AMD64: ${{ needs.build.outputs.hash_amd64 }}
+          HASH_ARM64: ${{ needs.build.outputs.hash_arm64 }}
+        run: |
+          content=$(jq -c '
+            .hashes = {
+              amd64: env.HASH_AMD64,
+              arm64: env.HASH_ARM64
+            }
+          ' <<< "$CONTENT")
+          echo "content=$content" >> "$GITHUB_OUTPUT"
+
+  update:
+    needs: [start, build, push]
+    outputs:
+      update_head_sha: ${{ steps.update.outputs.head_sha }}
+    # contents: write lets a fork update its own PR branch with github.token.
+    # Upstream pushes with MINIKUBE_BOT_PAT instead.
+    permissions:
+      contents: write
+      statuses: read
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pr-${{ needs.start.outputs.pr_number }}-write
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - name: Checkout workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/build/update
+        id: update
+        with:
+          target: ${{ env.TARGET }}
+          status_context: ${{ env.STATUS_CONTEXT }}
+          pr_number: ${{ needs.start.outputs.pr_number }}
+          head_sha: ${{ needs.start.outputs.head_sha }}
+          filename: ${{ env.FILENAME }}
+          content: ${{ needs.push.outputs.toolchain_json }}
+          # A missing upstream PAT must not fall back to github.token.
+          token: >-
+            ${{ github.repository != 'kubernetes/minikube'
+                && github.token
+                || secrets.MINIKUBE_BOT_PAT }}
+
+  finish:
+    needs: [start, build, push, update]
+    if: always() && needs.start.result == 'success'
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      statuses: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pr-${{ needs.start.outputs.pr_number }}-write
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - name: Checkout workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/build/finish
+        with:
+          target: ${{ env.TARGET }}
+          status_context: ${{ env.STATUS_CONTEXT }}
+          pr_number: ${{ needs.start.outputs.pr_number }}
+          head_sha: ${{ needs.start.outputs.head_sha }}
+          filename: ${{ env.FILENAME }}
+          content: ${{ needs.push.outputs.toolchain_json }}
+          update_head_sha: ${{ needs.update.outputs.update_head_sha }}
+          build_result: ${{ needs.build.result }}
+          push_result: ${{ needs.push.result }}
+          update_result: ${{ needs.update.result }}
