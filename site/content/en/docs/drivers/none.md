@@ -18,6 +18,10 @@ This document is written for system integrators who wish to run minikube within 
 
 {{% readfile file="/docs/drivers/includes/none_usage.inc" %}}
 
+## Helm-based addons
+
+Helm-based addons, such as Traefik, run directly on the host with the `none` driver. If Helm is not installed, minikube installs it automatically when enabling the addon. The host therefore needs outbound internet access and permission to install Helm. Make sure the ports used by the addon, such as 80 and 443 for Traefik, are available on the host.
+
 ## Issues
 
 ### Decreased security

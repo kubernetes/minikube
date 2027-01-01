@@ -45,10 +45,6 @@ import (
 // Outbound internet access from the guest VM/container (needed to download the chart).
 func TestTraefikAddon(t *testing.T) {
 	MaybeSkipDockerRuntime(t)
-	if NoneDriver() {
-		t.Skip("Traefik addon with the none driver is tracked in https://github.com/kubernetes/minikube/issues/23795")
-	}
-
 	MaybeParallel(t)
 
 	profile := UniqueProfileName("traefik")
@@ -96,7 +92,7 @@ func TestTraefikAddon(t *testing.T) {
 	// Check that the ingress routes correctly through Traefik using the VM IP
 	checkTraefikIngress := func() error {
 		var body string
-		if NeedsPortForward() {
+		if NeedsPortForward() && !NoneDriver() {
 			t.Logf("Getting %s via ssh curl...", testURL)
 			rr, err := Run(t, exec.CommandContext(ctx, Target(), "-p", profile, "ssh", fmt.Sprintf("curl -s %s", testURL)))
 			if err != nil {

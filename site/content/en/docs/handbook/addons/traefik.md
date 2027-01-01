@@ -16,6 +16,8 @@ date: 2026-07-14
 - Minikube v1.39.0 or higher
 - kubectl
 
+With the `none` driver, Traefik runs directly on the host. If Helm is not installed, minikube installs it automatically when enabling the addon, so the host needs outbound internet access and permission to install Helm. Ports 80 and 443 must also be available for Traefik.
+
 ## Enabling the Addon
 
 ```shell
