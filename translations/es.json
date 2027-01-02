@@ -151,6 +151,7 @@
 	"Deleting container \"{{.name}}\" ...": "Eliminando contenedor \"{{.name}}\" ...",
 	"Deleting existing cluster {{.name}} with different driver {{.driver_name}} due to --delete-on-failure flag set by the user. ": "",
 	"Deleting node {{.name}} from cluster {{.cluster}}": "Eliminando nodo {{.name}} del clúster {{.cluster}}",
+	"Describe a node with role=control-plane|worker,os=linux|windows (role is required; OS defaults to linux). Repeat for each node; cannot combine with --nodes or --ha. Currently supports one Linux control plane with optional Linux workers; Windows provisioning is not yet available.": "",
 	"Directory to mount in the guest using format '/host-path:/guest-path'.": "",
 	"Directory to output licenses to": "",
 	"Disable checking for the availability of hardware virtualization before the vm is started (virtualbox driver only)": "Permite inhabilitar la comprobación de disponibilidad de la virtualización de hardware antes de iniciar la VM (solo con el controlador de Virtualbox)",

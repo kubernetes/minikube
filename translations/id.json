@@ -151,6 +151,7 @@
 	"Deleting container \"{{.name}}\" ...": "Menghapus container \"{{.name}}\" ...",
 	"Deleting existing cluster {{.name}} with different driver {{.driver_name}} due to --delete-on-failure flag set by the user. ": "Menghapus cluster yang ada {{.name}} dengan driver yang berbeda {{.driver_name}} karena flag --delete-on-failure yang disetel oleh pengguna.",
 	"Deleting node {{.name}} from cluster {{.cluster}}": "Menghapus node {{.name}} dari klaster {{.cluster}}",
+	"Describe a node with role=control-plane|worker,os=linux|windows (role is required; OS defaults to linux). Repeat for each node; cannot combine with --nodes or --ha. Currently supports one Linux control plane with optional Linux workers; Windows provisioning is not yet available.": "",
 	"Directory to mount in the guest using format '/host-path:/guest-path'.": "",
 	"Directory to output licenses to": "Direktori untuk mengeluarkan lisensi ke",
 	"Disable checking for the availability of hardware virtualization before the vm is started (virtualbox driver only)": "Nonaktifkan pemeriksaan ketersediaan virtualisasi perangkat keras sebelum vm dimulai (khusus driver virtualbox)",

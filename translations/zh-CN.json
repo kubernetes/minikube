@@ -151,6 +151,7 @@
 	"Deleting container \"{{.name}}\" ...": "正在删除容器 \"{{.name}}\" ...",
 	"Deleting existing cluster {{.name}} with different driver {{.driver_name}} due to --delete-on-failure flag set by the user. ": "由于用户设置了 --delete-on-failure 标志，正在删除具有不同驱动程序 {{.driver_name}} 的现有集群 {{.name}}。",
 	"Deleting node {{.name}} from cluster {{.cluster}}": "正在从集群 {{.cluster}} 中删除节点 {{.name}}",
+	"Describe a node with role=control-plane|worker,os=linux|windows (role is required; OS defaults to linux). Repeat for each node; cannot combine with --nodes or --ha. Currently supports one Linux control plane with optional Linux workers; Windows provisioning is not yet available.": "",
 	"Directory to mount in the guest using format '/host-path:/guest-path'.": "要挂载到客户机的目录，格式为 '/host-path:/guest-path'。",
 	"Directory to output licenses to": "输出许可证的目录",
 	"Disable checking for the availability of hardware virtualization before the vm is started (virtualbox driver only)": "禁用在启动虚拟机之前检查硬件虚拟化的可用性（仅限 virtualbox 驱动程序）",

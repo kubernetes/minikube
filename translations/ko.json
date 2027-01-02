@@ -151,6 +151,7 @@
 	"Deleting container \"{{.name}}\" ...": "\"{{.name}}\" 컨테이너를 삭제하는 중 ...",
 	"Deleting existing cluster {{.name}} with different driver {{.driver_name}} due to --delete-on-failure flag set by the user. ": "사용자가 --delete-on-failure 플래그를 설정했기 때문에, 다른 드라이버 {{.driver_name}}를 사용하는 기존 클러스터 {{.name}}를 삭제합니다. ",
 	"Deleting node {{.name}} from cluster {{.cluster}}": "클러스터 {{.cluster}} 에서 노드 {{.name}} 를 삭제하는 중 ...",
+	"Describe a node with role=control-plane|worker,os=linux|windows (role is required; OS defaults to linux). Repeat for each node; cannot combine with --nodes or --ha. Currently supports one Linux control plane with optional Linux workers; Windows provisioning is not yet available.": "",
 	"Directory to mount in the guest using format '/host-path:/guest-path'.": "'/host-path:/guest-path' 형식을 사용하여 게스트에 마운트할 디렉터리입니다.",
 	"Directory to output licenses to": "라이선스를 출력할 디렉터리입니다",
 	"Disable checking for the availability of hardware virtualization before the vm is started (virtualbox driver only)": "가상 머신 시작 전 하드웨어 가상화 지원 여부 확인 작업을 비활성화합니다 (virtualbox 드라이버 한정)",
