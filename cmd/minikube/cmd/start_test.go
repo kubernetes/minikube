@@ -716,9 +716,10 @@ func TestValidateSubnet(t *testing.T) {
 
 func TestValidateStaticIP(t *testing.T) {
 	tests := []struct {
-		staticIP string
-		drvName  string
-		errorMsg string
+		staticIP  string
+		drvName   string
+		multiNode bool
+		errorMsg  string
 	}{
 		{
 			staticIP: "8.8.8.8",
@@ -755,15 +756,48 @@ func TestValidateStaticIP(t *testing.T) {
 			drvName:  "docker",
 			errorMsg: "",
 		},
+		{
+			staticIP:  "192.168.200.200",
+			drvName:   "docker",
+			multiNode: true,
+			errorMsg:  "--static-ip is not supported with multi-node clusters, please remove --static-ip or start a single-node cluster",
+		},
+		{
+			staticIP:  "192.168.200.200",
+			drvName:   "podman",
+			multiNode: true,
+			errorMsg:  "--static-ip is not supported with multi-node clusters, please remove --static-ip or start a single-node cluster",
+		},
 	}
 	for _, tt := range tests {
 		gotError := ""
-		got := validateStaticIP(tt.staticIP, tt.drvName, "")
+		got := validateStaticIP(tt.staticIP, tt.drvName, "", tt.multiNode)
 		if got != nil {
 			gotError = got.Error()
 		}
 		if gotError != tt.errorMsg {
 			t.Errorf("validateStaticIP(%s, %s): got %v, expected %v", tt.staticIP, tt.drvName, got, tt.errorMsg)
+		}
+	}
+}
+
+func TestMultiNodeRequested(t *testing.T) {
+	tests := []struct {
+		description string
+		existing    *cfg.ClusterConfig
+		nodeCount   int
+		ha          bool
+		expected    bool
+	}{
+		{"no existing profile, single node", nil, 1, false, false},
+		{"no existing profile, nodes flag", nil, 3, false, true},
+		{"no existing profile, ha flag", nil, 1, true, true},
+		{"existing single-node profile, no flags", &cfg.ClusterConfig{Nodes: []cfg.Node{{Name: "minikube"}}}, 1, false, false},
+		{"existing multi-node profile, no flags", &cfg.ClusterConfig{Nodes: []cfg.Node{{Name: "minikube"}, {Name: "minikube-m02"}}}, 1, false, true},
+	}
+	for _, tt := range tests {
+		if got := multiNodeRequested(tt.existing, tt.nodeCount, tt.ha); got != tt.expected {
+			t.Errorf("%s: multiNodeRequested() = %v, expected %v", tt.description, got, tt.expected)
 		}
 	}
 }
