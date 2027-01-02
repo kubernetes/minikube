@@ -226,15 +226,16 @@ func refreshExistingPods(cc *config.ClusterConfig) error {
 			p.ResourceVersion = ""
 
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			defer cancel()
 
 			for err == nil {
 				if ctx.Err() == context.DeadlineExceeded {
+					cancel()
 					return fmt.Errorf("pod %q failed to restart", p.Name)
 				}
 				_, err = pods.Get(context.TODO(), p.Name, metav1.GetOptions{})
 				time.Sleep(time.Second)
 			}
+			cancel()
 
 			if _, err := pods.Create(context.TODO(), &p, metav1.CreateOptions{}); err != nil {
 				return fmt.Errorf("failed to create pod %q: %v", p.Name, err)
