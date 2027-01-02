@@ -17,10 +17,16 @@ limitations under the License.
 package config
 
 import (
+	"bytes"
+	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/viper"
+	"k8s.io/minikube/pkg/minikube/out"
+	"k8s.io/minikube/pkg/minikube/out/register"
 )
 
 // TestListProfiles uses a different MINIKUBE_HOME with rest of tests since it relies on file list index
@@ -79,6 +85,107 @@ func TestListProfiles(t *testing.T) {
 
 	if err != nil {
 		t.Errorf("error listing profiles %v", err)
+	}
+}
+
+func TestKubeconfigFailureReason(t *testing.T) {
+	err := fmt.Errorf("read: %w", &os.PathError{Op: "open", Path: "config", Err: os.ErrPermission})
+	if got := kubeconfigFailureReason(err); got != os.ErrPermission.Error() {
+		t.Fatalf("unexpected file error: %q", got)
+	}
+	if got := kubeconfigFailureReason(fmt.Errorf("decode data: private fixture")); got != "invalid kubeconfig format" {
+		t.Fatalf("unexpected format error: %q", got)
+	}
+}
+
+func TestBrokenKubeconfigOnlyAllowsDisplay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(path, []byte("not: [valid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KUBECONFIG", path)
+	old := DockerContainers
+	t.Cleanup(func() { DockerContainers = old })
+	DockerContainers = func() ([]string, error) { return nil, nil }
+	home := filepath.Join("testdata", "profile", ".minikube")
+	if valid, invalid, err := ListProfiles(home); err == nil || valid != nil || invalid != nil {
+		t.Fatalf("bulk callers must receive an error and no profiles: %v, %v, %v", valid, invalid, err)
+	}
+	valid, invalid, err := ListProfilesForDisplay(home)
+	if err != nil || len(valid) != 2 || len(invalid) != 3 {
+		t.Fatalf("display should retain local profiles: %v, %v, %v", valid, invalid, err)
+	}
+	for _, p := range valid {
+		if p.ActiveKubeContext {
+			t.Errorf("unexpected active context for %s", p.Name)
+		}
+	}
+}
+
+func TestBrokenKubeconfigJSONWarning(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(path, []byte("not: [valid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stderr, err := os.CreateTemp(t.TempDir(), "stderr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var events bytes.Buffer
+	oldErr, oldJSON := os.Stderr, out.JSON
+	t.Cleanup(func() {
+		register.SetOutputFile(os.Stdout)
+		os.Stderr = oldErr
+		out.SetJSON(oldJSON)
+		stderr.Close()
+	})
+	os.Stderr = stderr
+	out.SetJSON(true)
+	register.SetOutputFile(&events)
+	if _, _, err := profilesFromNames(nil, "", path, true); err != nil {
+		t.Fatal(err)
+	}
+	if events.Len() != 0 {
+		t.Errorf("unexpected event before profile JSON: %s", events.String())
+	}
+	warning, err := os.ReadFile(stderr.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(warning), path) || !strings.Contains(string(warning), "invalid kubeconfig format") {
+		t.Errorf("missing stderr warning: %q", warning)
+	}
+}
+
+func TestProfilesFromNamesKubeconfig(t *testing.T) {
+	home := filepath.Join("testdata", "profile", ".minikube")
+	for _, tc := range []struct {
+		name, config, wantContext string
+	}{
+		{"invalid", "not: [valid", ""},
+		{"missing", "", ""},
+		{"valid", "apiVersion: v1\nkind: Config\ncurrent-context: p2_newformat\n", "p2_newformat"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config")
+			if tc.config != "" {
+				if err := os.WriteFile(path, []byte(tc.config), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			valid, invalid, err := profilesFromNames([]string{"p1", "p2_newformat", "p3_empty"}, "p1", path, true, home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(valid) != 2 || len(invalid) != 1 || invalid[0].Name != "p3_empty" {
+				t.Fatalf("unexpected profiles: valid=%v invalid=%v", valid, invalid)
+			}
+			for _, p := range valid {
+				if p.Active != (p.Name == "p1") || p.ActiveKubeContext != (p.Name == tc.wantContext) {
+					t.Errorf("%s: active=%t, active context=%t", p.Name, p.Active, p.ActiveKubeContext)
+				}
+			}
+		})
 	}
 }
 
