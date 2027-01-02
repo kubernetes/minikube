@@ -198,12 +198,46 @@ jobs:
           make out/auto-pause-${{ matrix.br_arch }} 2>&1 \
             | tee -a "$BUILD_LOG"
 
+      - name: Compute ISO ccache keys
+        id: ccache
+        env:
+          ARCH: ${{ matrix.arch }}
+          CCACHE_HASH: >-
+            ${{ hashFiles(
+              format('deploy/iso/minikube-iso/configs/minikube_{0}_defconfig', matrix.br_arch),
+              format('deploy/iso/minikube-iso/board/minikube/{0}/linux_{0}_defconfig', matrix.br_arch),
+              format('deploy/iso/minikube-iso/arch/{0}/Config.in.tmpl', matrix.br_arch),
+              format('deploy/iso/minikube-iso/arch/{0}/package/**/Config.in', matrix.br_arch),
+              'deploy/iso/minikube-iso/package/**/Config.in',
+              'deploy/iso/minikube-iso/patches/**'
+            ) }}
+        run: |
+          buildroot_version=$(<deploy/toolchain/VERSION)
+          prefix="iso-ccache-$buildroot_version-$ARCH-"
+          printf 'key=%s%s\n' "$prefix" "$CCACHE_HASH" >> "$GITHUB_OUTPUT"
+          printf 'restore_prefix=%s\n' "$prefix" >> "$GITHUB_OUTPUT"
+
+      - name: Restore ccache
+        id: restore_ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.buildroot-ccache
+          key: ${{ steps.ccache.outputs.key }}
+          restore-keys: ${{ steps.ccache.outputs.restore_prefix }}
+
       - name: Build ISO
         shell: bash -e -o pipefail {0}
         run: |
           make iso-build-${{ matrix.br_arch }} 2>&1 \
             | tee -a "$BUILD_LOG" \
             | awk '/>>>/ { print; fflush() }'
+
+      - name: Save ccache
+        if: success() && steps.restore_ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.buildroot-ccache
+          key: ${{ steps.restore_ccache.outputs.cache-primary-key }}
 
       - name: Upload ISO
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
