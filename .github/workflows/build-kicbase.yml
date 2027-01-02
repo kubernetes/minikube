@@ -1,4 +1,4 @@
-name: kicbase
+name: Build Kicbase
 on:
   issue_comment:
     types: [created]
@@ -8,20 +8,13 @@ on:
         description: "PR number to build and update"
         type: string
         required: true
-      registry:
-        description: "Override registry (blank: vars.KICBASE_REGISTRY or quay.io)"
-        type: string
-        required: false
-      repo:
-        description: "Override registry org or username (blank: vars.KICBASE_REPO or minikube)"
-        type: string
-        required: false
-      image:
-        description: "Override image name (blank: vars.KICBASE_IMAGE or build/kicbase)"
+      repository:
+        description: "Override repository (blank: vars.KICBASE_REPOSITORY or quay.io/minikube/build/kicbase)"
         type: string
         required: false
 
 env:
+  TARGET: kicbase
   GOPROXY: https://proxy.golang.org
   GO_VERSION: '1.27.4'
   # Build matrix entries for the architectures we publish.
@@ -34,7 +27,7 @@ env:
     ]
   FILENAME: pkg/minikube/build/kicbase.json
   # Shared commit status context for start, update, and finish.
-  STATUS_CONTEXT: Kicbase / build
+  STATUS_CONTEXT: Build / Kicbase
 
 permissions:
   contents: read
@@ -43,7 +36,7 @@ jobs:
   start:
     # Manual dispatch starts this job without a comment. For a new comment, require all three:
     # - The comment is on a pull request, not an issue.
-    # - /build-<workflow name> appears on a line by itself.
+    # - /build-kicbase appears on a line by itself.
     # - The commenter is minikube-bot or has OWNER, MEMBER, or COLLABORATOR association.
     # Once the job starts, non-bot members and collaborators must also be listed
     # as reviewers or approvers in OWNERS.
@@ -58,11 +51,11 @@ jobs:
         (
           contains(
             format('{0}{1}{0}', fromJSON('"\n"'), github.event.comment.body),
-            format('{0}/build-{1}{0}', fromJSON('"\n"'), github.workflow)
+            format('{0}/build-kicbase{0}', fromJSON('"\n"'))
           ) ||
           contains(
             format('{0}{1}{0}', fromJSON('"\n"'), github.event.comment.body),
-            format('{0}/build-{1}{2}', fromJSON('"\n"'), github.workflow, fromJSON('"\r\n"'))
+            format('{0}/build-kicbase{1}', fromJSON('"\n"'), fromJSON('"\r\n"'))
           )
         ) &&
         (
@@ -82,7 +75,7 @@ jobs:
       pull-requests: write
     outputs:
       pr_number: ${{ steps.start.outputs.pr_number }}
-      image_ref: ${{ steps.start.outputs.image_ref }}
+      repository: ${{ steps.start.outputs.repository }}
       build_matrix: ${{ steps.start.outputs.build_matrix }}
       kic_version: ${{ steps.start.outputs.version }}
       head_sha: ${{ steps.start.outputs.head_sha }}
@@ -96,13 +89,11 @@ jobs:
       - uses: ./.github/actions/build/start
         id: start
         with:
-          target: ${{ github.workflow }}
+          target: ${{ env.TARGET }}
           status_context: ${{ env.STATUS_CONTEXT }}
           matrix: ${{ env.BUILD_MATRIX }}
           pr_number: ${{ inputs.pr_number || github.event.issue.number }}
-          registry: ${{ inputs.registry || vars.KICBASE_REGISTRY }}
-          repo: ${{ inputs.repo || vars.KICBASE_REPO }}
-          image: ${{ inputs.image || vars.KICBASE_IMAGE }}
+          repository: ${{ inputs.repository || vars.KICBASE_REPOSITORY }}
 
   build:
     name: build (${{ matrix.arch }})
@@ -119,18 +110,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout repository
+      - name: Check out the approved PR head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.start.outputs.head_sha }}
           persist-credentials: false
-
-      - name: Check out the approved PR head
-        env:
-          PR_NUMBER: ${{ needs.start.outputs.pr_number }}
-          HEAD_SHA: ${{ needs.start.outputs.head_sha }}
-        run: |
-          git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head"
-          git checkout --detach "${HEAD_SHA}"
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -171,7 +155,7 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           provenance: false
           outputs: type=oci,dest=${{ runner.temp }}/kicbase-${{ matrix.arch }}.tar
-          tags: "${{ needs.start.outputs.image_ref }}:${{ needs.start.outputs.kic_version }}"
+          tags: "${{ needs.start.outputs.repository }}:${{ needs.start.outputs.kic_version }}"
           build-args: |
             VERSION_JSON=${{ steps.prep.outputs.version_json }}
             COMMIT_SHA=${{ steps.prep.outputs.commit_sha }}
@@ -206,7 +190,7 @@ jobs:
         id: push
         with:
           pr_number: ${{ needs.start.outputs.pr_number }}
-          image_ref: ${{ needs.start.outputs.image_ref }}
+          repository: ${{ needs.start.outputs.repository }}
           version: ${{ needs.start.outputs.kic_version }}
           architectures: ${{ join(fromJSON(env.BUILD_MATRIX).*.arch, ',') }}
           artifact_template: kicbase-{arch}.tar
@@ -237,7 +221,7 @@ jobs:
       - uses: ./.github/actions/build/update
         id: update
         with:
-          target: ${{ github.workflow }}
+          target: ${{ env.TARGET }}
           status_context: ${{ env.STATUS_CONTEXT }}
           pr_number: ${{ needs.start.outputs.pr_number }}
           head_sha: ${{ needs.start.outputs.head_sha }}
@@ -272,7 +256,7 @@ jobs:
 
       - uses: ./.github/actions/build/finish
         with:
-          target: ${{ github.workflow }}
+          target: ${{ env.TARGET }}
           status_context: ${{ env.STATUS_CONTEXT }}
           pr_number: ${{ needs.start.outputs.pr_number }}
           head_sha: ${{ needs.start.outputs.head_sha }}

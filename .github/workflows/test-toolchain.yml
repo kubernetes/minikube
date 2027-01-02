@@ -1,0 +1,129 @@
+name: Test Toolchain
+
+on:
+  pull_request:
+    paths:
+      # Test steps, runner matrix, and pinned external action versions.
+      - .github/workflows/test-toolchain.yml
+      # Local composite action that collects and uploads Buildroot logs.
+      - '.github/actions/build/buildroot-logs/**'
+      # Buildroot version, pinned toolchain metadata, and hash/config scripts.
+      - 'deploy/toolchain/**'
+      # Even the zlib-only build uses the ISO's Buildroot defconfigs, external tree, and patches.
+      - 'deploy/iso/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-toolchain-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      # Match the ISO build runner. The ISO failed on Ubuntu 26.04:
+      # https://github.com/kubernetes/minikube/issues/24396
+      matrix:
+        include:
+          - arch: amd64
+            br_arch: x86_64
+            runner: ubuntu-24.04
+          - arch: arm64
+            br_arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      ARTIFACTS_DIR: test-toolchain-buildroot-logs-${{ matrix.arch }}
+      BR2_EXTERNAL: ../../deploy/iso/minikube-iso
+      # Package build tree (Makefile iso-prepare-% style). Must differ from
+      # the extracted toolchain path or toolchain-external-custom collides.
+      BR2_OUTPUT: output-${{ matrix.br_arch }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check pinned toolchain inputs
+        run: |
+          arch="${{ matrix.arch }}"
+          expected=$(jq -r --arg arch "$arch" '.hashes[$arch] // empty' deploy/toolchain/toolchain.json)
+          actual=$(deploy/toolchain/hash "${{ matrix.br_arch }}")
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::The $arch toolchain is missing or out of date. Run /build-toolchain on this PR."
+            exit 1
+          fi
+
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
+        with:
+          version: 1.5.0
+
+      - name: Install dependencies
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc \
+            build-essential \
+            ca-certificates \
+            cmake \
+            cpio \
+            file \
+            git \
+            patch \
+            perl \
+            python3 \
+            rsync \
+            unzip \
+            wget \
+            xz-utils
+
+      - name: Clone buildroot
+        timeout-minutes: 2
+        run: |
+          mkdir -p out
+          git clone --depth=1 --branch="$(<deploy/toolchain/VERSION)" \
+            https://github.com/buildroot/buildroot out/buildroot
+
+      - name: Patch buildroot
+        run: |
+          for p in deploy/iso/minikube-iso/patches/buildroot/*.patch; do
+            [ -f "$p" ] || continue
+            echo "Applying buildroot patch: $p"
+            (cd out/buildroot && patch -p1 -i "../../$p")
+          done
+
+      - name: Prepare buildroot
+        run: |
+          cp deploy/iso/minikube-iso/arch/${{ matrix.br_arch }}/Config.in.tmpl \
+             deploy/iso/minikube-iso/Config.in
+
+      - name: Load buildroot defconfig
+        timeout-minutes: 1
+        run: |
+          make -C out/buildroot minikube_${{ matrix.br_arch }}_defconfig O="$BR2_OUTPUT"
+
+      - name: Pull and configure the pinned toolchain
+        timeout-minutes: 5
+        run: deploy/toolchain/config "${{ matrix.br_arch }}" out/buildroot
+
+      # make zlib pulls in the external toolchain and any needed host tools.
+      # No separate make toolchain: that only duplicated dependency work.
+      - name: Build zlib with external toolchain
+        timeout-minutes: 30
+        shell: bash -e -o pipefail {0}
+        run: |
+          make -C out/buildroot O="$BR2_OUTPUT" zlib 2>&1 \
+            | tee "$ARTIFACTS_DIR.log" \
+            | grep --line-buffered -E '>>>'
+
+      - uses: ./.github/actions/build/buildroot-logs
+        if: always()
+        with:
+          artifact-name: ${{ env.ARTIFACTS_DIR }}
+          build-log: ${{ env.ARTIFACTS_DIR }}.log
+          buildroot-output: out/buildroot/${{ env.BR2_OUTPUT }}

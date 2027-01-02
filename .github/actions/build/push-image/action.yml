@@ -4,8 +4,8 @@ inputs:
   pr_number:
     description: Source pull request number.
     required: true
-  image_ref:
-    description: Destination image reference including the registry, without a tag.
+  repository:
+    description: Destination repository including the registry, without a tag or digest.
     required: true
   version:
     description: Build version used as the image tag.
@@ -33,7 +33,7 @@ runs:
       id: settings
       shell: bash -e {0}
       env:
-        IMAGE_REF: ${{ inputs.image_ref }}
+        REPOSITORY: ${{ inputs.repository }}
         ARTIFACT_TEMPLATE: ${{ inputs.artifact_template }}
         ARCHITECTURES: ${{ inputs.architectures }}
       run: |
@@ -51,7 +51,7 @@ runs:
         fi
         {
           # "quay.io/minikube/build/kicbase" -> "quay.io"
-          printf 'registry=%s\n' "${IMAGE_REF%%/*}"
+          printf 'registry=%s\n' "${REPOSITORY%%/*}"
           # "kicbase-{arch}.tar" -> "kicbase-{amd64,arm64,ppc64le,s390x}.tar"
           printf 'download_pattern=%s\n' "${ARTIFACT_TEMPLATE//'{arch}'/$arch_pattern}"
         } >> "$GITHUB_OUTPUT"
@@ -86,23 +86,23 @@ runs:
       id: publish
       shell: bash -e {0}
       env:
-        IMAGE_REF: ${{ inputs.image_ref }}
+        REPOSITORY: ${{ inputs.repository }}
         VERSION: ${{ inputs.version }}
         PR_NUMBER: ${{ inputs.pr_number }}
         ARCHITECTURES: ${{ inputs.architectures }}
         ARTIFACT_TEMPLATE: ${{ inputs.artifact_template }}
       run: |
         # Publish only the expected archives, by digest and without temporary tags.
-        image_refs=()
+        manifest_refs=()
         IFS=, read -ra architectures <<< "$ARCHITECTURES"
         for arch in "${architectures[@]}"; do
           archive="oci-archive:$RUNNER_TEMP/build-push-image/${ARTIFACT_TEMPLATE//'{arch}'/$arch}"
           digest=$(skopeo inspect --format '{{.Digest}}' "$archive")
-          skopeo copy --preserve-digests "$archive" "docker://$IMAGE_REF@$digest"
-          image_refs+=("$IMAGE_REF@$digest")
+          skopeo copy --preserve-digests "$archive" "docker://$REPOSITORY@$digest"
+          manifest_refs+=("$REPOSITORY@$digest")
         done
 
-        tag="$IMAGE_REF:$VERSION"
+        tag="$REPOSITORY:$VERSION"
         pr_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$PR_NUMBER"
         metadata_file="$RUNNER_TEMP/build-push-image-metadata.json"
 
@@ -112,13 +112,13 @@ runs:
           --annotation "index:io.k8s.minikube.build.pr-url=$pr_url" \
           --annotation "index:org.opencontainers.image.version=$VERSION" \
           --metadata-file "$metadata_file" \
-          "${image_refs[@]}"
+          "${manifest_refs[@]}"
 
         # Generate one metadata record for the PR update and completion comment.
         digest=$(jq --exit-status --raw-output '."containerimage.descriptor".digest' "$metadata_file")
         content=$(jq --null-input --compact-output \
           --arg version "$VERSION" \
-          --arg source "oci://$IMAGE_REF" \
+          --arg source "oci://$REPOSITORY" \
           --arg digest "$digest" \
           '{version: $version, sources: [$source], digests: {index: $digest}}')
         printf 'content=%s\n' "$content" >> "$GITHUB_OUTPUT"

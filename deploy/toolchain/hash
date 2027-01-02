@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+
+# Fingerprint the inputs shared by the toolchain cache and the ISO build.
+# Keep unrelated ISO package changes out of the toolchain pin.
+set -euo pipefail
+export LC_ALL=C
+
+if [[ $# != 1 ]]; then
+    echo "Usage: $0 <buildroot-arch>" >&2
+    exit 1
+fi
+
+arch=$1
+branch=$(<deploy/toolchain/VERSION)
+test -n "$branch"
+
+# Use relative paths so patch hashes do not depend on the checkout directory.
+cd deploy/iso/minikube-iso
+defconfig="configs/minikube_${arch}_defconfig"
+arch_setting=$(grep -E '^(BR2_x86_64|BR2_aarch64)=' "$defconfig")
+
+# GCC and kernel headers are not covered by BR2_TOOLCHAIN_*. ccache wraps
+# the compiler installed in host/. Any of these settings can be unset.
+settings() {
+    awk -v prefix="$1" 'index($0, prefix) == 1' "$defconfig" | sort
+}
+
+patches() {
+    find "patches/$1" -type f -print0 | sort -z | xargs -0 -r sha256sum
+}
+
+toolchain_settings=$(settings BR2_TOOLCHAIN_)
+gcc_setting=$(settings BR2_GCC_VERSION_)
+header_settings=$(settings BR2_PACKAGE_HOST_LINUX_HEADERS_)
+ccache_setting=$(settings BR2_CCACHE=)
+buildroot_patches=$(patches buildroot)
+header_patches=$(patches linux-headers)
+
+printf '%s\n' "$branch" "$arch_setting" "$toolchain_settings" "$gcc_setting" \
+    "$header_settings" "$ccache_setting" "$buildroot_patches" "$header_patches" |
+    sha256sum | awk '{print $1}'

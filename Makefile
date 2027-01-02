@@ -41,7 +41,7 @@ export GOTOOLCHAIN := go$(GO_VERSION)
 GO_K8S_VERSION_PREFIX ?= v1.38.0
 
 INSTALL_SIZE ?= $(shell du out/minikube-windows-amd64.exe | cut -f1)
-BUILDROOT_BRANCH ?= 2025.02.16
+BUILDROOT_BRANCH ?= $(strip $(shell cat deploy/toolchain/VERSION))
 GOLANG_OPTIONS = GOWORK=off GO_VERSION=$(GO_VERSION)
 BUILDROOT_OPTIONS = BR2_EXTERNAL=../../deploy/iso/minikube-iso $(GOLANG_OPTIONS)
 REGISTRY ?= gcr.io/k8s-minikube
@@ -264,7 +264,13 @@ out/e2e-windows-amd64.exe: out/e2e-windows-amd64
 minikube-iso-amd64: minikube-iso-x86_64
 minikube-iso-arm64: minikube-iso-aarch64
 
-minikube-iso-%: iso-source-% out/auto-pause-% # build minikube iso
+# Run each phase in order even when make runs with -j.
+minikube-iso-%: iso-prepare-% # build minikube iso
+	$(MAKE) iso-source-$*
+	$(MAKE) iso-build-$*
+
+# Build from the prepared output tree without reconfiguring or prefetching.
+iso-build-%: out/auto-pause-%
 	cp out/auto-pause-$* deploy/iso/minikube-iso/board/minikube/$*/rootfs-overlay/usr/bin/auto-pause
 	$(MAKE) -C $(BUILD_DIR)/buildroot $(BUILDROOT_OPTIONS) O=$(BUILD_DIR)/buildroot/output-$* host-go
 	$(MAKE) -C $(BUILD_DIR)/buildroot $(BUILDROOT_OPTIONS) O=$(BUILD_DIR)/buildroot/output-$*
@@ -275,21 +281,27 @@ minikube-iso-%: iso-source-% out/auto-pause-% # build minikube iso
                 mv $(BUILD_DIR)/buildroot/output-x86_64/images/rootfs.iso9660 $(BUILD_DIR)/minikube-amd64.iso; \
         fi;
 
-# Download every selected tarball before compiling so missing mirrors fail
-# immediately instead of after hours of ISO package builds.
 .PHONY: iso-source-%
-iso-source-%: iso-prepare-%
+iso-source-%: ## Prefetch Buildroot sources for x86_64 or aarch64 after running iso-prepare-%
 	$(MAKE) -C $(BUILD_DIR)/buildroot $(BUILDROOT_OPTIONS) O=$(BUILD_DIR)/buildroot/output-$* source
 
+iso-show-info-%:
+	@$(MAKE) --no-print-directory -s -C $(BUILD_DIR)/buildroot $(BUILDROOT_OPTIONS) O=$(BUILD_DIR)/buildroot/output-$* show-info
+
 .PHONY: iso-prepare-%
-iso-prepare-%: buildroot
+iso-prepare-%: iso-buildroot ## Prepare and configure Buildroot for x86_64 or aarch64
 	echo $(VERSION_JSON) > deploy/iso/minikube-iso/board/minikube/$*/rootfs-overlay/version.json
 	echo $(ISO_VERSION) > deploy/iso/minikube-iso/board/minikube/$*/rootfs-overlay/etc/VERSION
 	cp deploy/iso/minikube-iso/arch/$*/Config.in.tmpl deploy/iso/minikube-iso/Config.in
 	$(MAKE) -C $(BUILD_DIR)/buildroot $(BUILDROOT_OPTIONS) O=$(BUILD_DIR)/buildroot/output-$* minikube_$*_defconfig
+ifeq ($(ISO_EXTERNAL_TOOLCHAIN),1)
+	# Switch after loading the defconfig so 'make source' skips downloads needed
+	# only to build the internal toolchain.
+	deploy/toolchain/config "$*" "$(BUILD_DIR)/buildroot"
+endif
 
-.PHONY: buildroot
-buildroot:
+.PHONY: iso-buildroot
+iso-buildroot:
 	if [ ! -d $(BUILD_DIR)/buildroot ]; then \
 		mkdir -p $(BUILD_DIR); \
 		git clone --depth=1 --branch=$(BUILDROOT_BRANCH) https://github.com/buildroot/buildroot $(BUILD_DIR)/buildroot; \
@@ -859,7 +871,7 @@ gomodtidy: ## run go mod tidy everywhere needed
 help:
 	@printf "\033[1mAvailable targets for minikube ${VERSION}\033[21m\n"
 	@printf "\033[1m--------------------------------------\033[21m\n"
-	@grep -h -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
+	@grep -h -E '^[a-zA-Z_-]+%?:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
 
 
 .PHONY: stress
