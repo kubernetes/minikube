@@ -93,12 +93,34 @@ runs:
         ARTIFACT_TEMPLATE: ${{ inputs.artifact_template }}
       run: |
         # Publish only the expected archives, by digest and without temporary tags.
-        image_refs=()
+        digests_dir=$(mktemp -d "$RUNNER_TEMP/build-push-image-digests.XXXXXX")
         IFS=, read -ra architectures <<< "$ARCHITECTURES"
         for arch in "${architectures[@]}"; do
-          archive="oci-archive:$RUNNER_TEMP/build-push-image/${ARTIFACT_TEMPLATE//'{arch}'/$arch}"
-          digest=$(skopeo inspect --format '{{.Digest}}' "$archive")
-          skopeo copy --preserve-digests "$archive" "docker://$IMAGE_REF@$digest"
+          (
+            archive="oci-archive:$RUNNER_TEMP/build-push-image/${ARTIFACT_TEMPLATE//'{arch}'/$arch}"
+            if ! digest=$(skopeo inspect --format '{{.Digest}}' "$archive") || [[ -z "$digest" ]]; then
+              echo "::error::Failed to inspect $arch image"
+              exit 1
+            fi
+            echo "Copying $arch image"
+            start_ms=$(date +%s%3N)
+            if ! skopeo copy --preserve-digests "$archive" "docker://$IMAGE_REF@$digest"; then
+              echo "::error::Failed to copy $arch image after $(($(date +%s%3N) - start_ms))ms"
+              exit 1
+            fi
+            echo "Copied $arch image in $(($(date +%s%3N) - start_ms))ms"
+            echo "$digest" > "$digests_dir/$arch"
+          ) &
+        done
+        wait
+
+        # Only successful copies write a digest. Keep the requested architecture order.
+        image_refs=()
+        for arch in "${architectures[@]}"; do
+          if ! digest=$(<"$digests_dir/$arch") || [[ -z "$digest" ]]; then
+            echo "::error::Failed to read digest for $arch"
+            exit 1
+          fi
           image_refs+=("$IMAGE_REF@$digest")
         done
 
