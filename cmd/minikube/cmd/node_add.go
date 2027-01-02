@@ -17,6 +17,8 @@ limitations under the License.
 package cmd
 
 import (
+	"errors"
+
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
@@ -49,6 +51,10 @@ var nodeAddCmd = &cobra.Command{
 
 		co := mustload.Healthy(ClusterFlagValue(), options)
 		cc := co.Config
+
+		if err := validateNodeAddStaticIP(cc); err != nil {
+			exit.Message(reason.Usage, "{{.err}}", out.V{"err": err})
+		}
 
 		if driver.BareMetal(cc.Driver) {
 			out.FailureT("none driver does not support multi-node clusters")
@@ -111,6 +117,16 @@ var nodeAddCmd = &cobra.Command{
 
 		out.Step(style.Ready, "Successfully added {{.name}} to {{.cluster}}!", out.V{"name": name, "cluster": cc.Name})
 	},
+}
+
+// validateNodeAddStaticIP rejects adding a node to a cluster started with
+// --static-ip: the stored static IP is applied to every node container, so
+// the added node would be created with the same IP as the existing node.
+func validateNodeAddStaticIP(cc *config.ClusterConfig) error {
+	if cc.StaticIP != "" {
+		return errors.New("adding a node is not supported for clusters started with --static-ip, please delete the cluster and start a multi-node cluster without --static-ip")
+	}
+	return nil
 }
 
 func init() {
