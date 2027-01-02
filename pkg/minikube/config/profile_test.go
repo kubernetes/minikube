@@ -17,12 +17,16 @@ limitations under the License.
 package config
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/viper"
+	"k8s.io/minikube/pkg/minikube/out"
+	"k8s.io/minikube/pkg/minikube/out/register"
 )
 
 // TestListProfiles uses a different MINIKUBE_HOME with rest of tests since it relies on file list index
@@ -115,6 +119,41 @@ func TestBrokenKubeconfigOnlyAllowsDisplay(t *testing.T) {
 		if p.ActiveKubeContext {
 			t.Errorf("unexpected active context for %s", p.Name)
 		}
+	}
+}
+
+func TestBrokenKubeconfigJSONWarning(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(path, []byte("not: [valid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stderr, err := os.CreateTemp(t.TempDir(), "stderr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var events bytes.Buffer
+	oldErr, oldJSON := os.Stderr, out.JSON
+	t.Cleanup(func() {
+		register.SetOutputFile(os.Stdout)
+		os.Stderr = oldErr
+		out.SetJSON(oldJSON)
+		stderr.Close()
+	})
+	os.Stderr = stderr
+	out.SetJSON(true)
+	register.SetOutputFile(&events)
+	if _, _, err := profilesFromNames(nil, "", path, true); err != nil {
+		t.Fatal(err)
+	}
+	if events.Len() != 0 {
+		t.Errorf("unexpected event before profile JSON: %s", events.String())
+	}
+	warning, err := os.ReadFile(stderr.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(warning), path) || !strings.Contains(string(warning), "invalid kubeconfig format") {
+		t.Errorf("missing stderr warning: %q", warning)
 	}
 }
 

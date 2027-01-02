@@ -31,6 +31,7 @@ import (
 	"k8s.io/minikube/pkg/minikube/kubeconfig"
 	"k8s.io/minikube/pkg/minikube/localpath"
 	"k8s.io/minikube/pkg/minikube/out"
+	"k8s.io/minikube/pkg/minikube/style"
 	"k8s.io/minikube/pkg/util/lock"
 )
 
@@ -231,7 +232,14 @@ func profilesFromNames(pDirs []string, activeP, kubeconfigPath string, displayOn
 		if !displayOnly {
 			return nil, nil, err
 		}
-		out.WarningT("Unable to read kubeconfig {{.path}}: {{.error}}. Listing profiles without an active Kubernetes context.", out.V{"path": kubeconfigPath, "error": kubeconfigFailureReason(err)})
+		const warning = "Unable to read kubeconfig {{.path}}: {{.error}}. Listing profiles without an active Kubernetes context."
+		args := out.V{"path": kubeconfigPath, "error": kubeconfigFailureReason(err)}
+		if out.JSON {
+			// WarningT emits a separate stdout event in JSON mode. Keep the profile list a single document.
+			out.Output(os.Stderr, out.Sprintf(style.Warning, warning, args))
+		} else {
+			out.WarningT(warning, args)
+		}
 		activeKubeContext = ""
 	}
 	nodeNames := map[string]bool{}
