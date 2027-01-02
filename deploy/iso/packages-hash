@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+
+# Fingerprint the download inputs for an already prepared ISO configuration.
+# The cache key also includes the Buildroot version and architecture.
+set -euo pipefail
+
+if [[ $# != 1 || ( $1 != x86_64 && $1 != aarch64 ) ]]; then
+    echo "Usage: $0 <x86_64|aarch64>" >&2
+    exit 1
+fi
+
+br_arch=$1
+checkout=$(pwd -P)
+build_dir=$(cd "${BUILD_DIR:-$checkout/out}" && pwd -P)
+iso=deploy/iso/minikube-iso
+manifest="$build_dir/iso-download-manifest-$br_arch.txt"
+tmp=$(mktemp "$manifest.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+
+{
+    # Buildroot's resolved package info, with checkout and build paths stripped
+    # so moving the tree does not change the key.
+    make -s "iso-show-info-$br_arch" "BUILD_DIR=$build_dir" |
+        jq -cS --arg checkout "$checkout/" --arg build "$build_dir/" '
+            walk(if type == "string" then ltrimstr($build) | ltrimstr($checkout) else . end)
+        '
+
+    # Hash the whole .hash files for this architecture and shared packages,
+    # including overrides under patches/. Buildroot patches can change what
+    # gets downloaded even when the pinned Buildroot version stays the same.
+    find "$iso/arch/$br_arch/package" "$iso/package" "$iso/patches" \
+        -type f \( -name '*.hash' -o -path "$iso/patches/buildroot/*" \) -print0 |
+        LC_ALL=C sort -z | xargs -0 -r sha256sum
+} > "$tmp"
+
+mv "$tmp" "$manifest"
+sha256sum < "$manifest" | cut -d ' ' -f 1
