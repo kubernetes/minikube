@@ -51,6 +51,19 @@ function initTabs() {
       window.location.hash = tabTitle;
     });
 
+    // Activate the tab when the URL hash changes.
+    window.addEventListener("hashchange", () => {
+      const tabTitle = unescape(window.location.hash.substring(1));
+
+      const tab = $(".nav-tabs a").filter(function () {
+        return $(this).attr("href") === "#" + tabTitle;
+      });
+
+      if (tab.length && !tab.parent().hasClass("active")) {
+        tab.trigger("click");
+      }
+    });
+
     const hash = window.location.hash;
 
     // checks for anchor in the url and simulate anchor click to see the particular tab
@@ -59,6 +72,7 @@ function initTabs() {
       const tab = $(".nav-tabs a[href='#" + tabTitle + "']");
       tab.click(); // Trigger click to activate the tab
     }
+
     const url = new URL(window.location);
     if (url.pathname === "/docs/handbook/addons/ingress-dns/") {
       url.hash = getUserOS();
