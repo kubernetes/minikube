@@ -158,12 +158,39 @@ jobs:
           make iso-prepare-${{ matrix.br_arch }} ISO_EXTERNAL_TOOLCHAIN=1 ISO_VERSION="$ISO_VERSION" 2>&1 \
             | tee "$BUILD_LOG"
 
+      - name: Compute ISO download cache keys
+        id: dl_cache
+        env:
+          ARCH: ${{ matrix.arch }}
+          BR_ARCH: ${{ matrix.br_arch }}
+        run: |
+          buildroot_version=$(<deploy/toolchain/VERSION)
+          packages_hash=$(deploy/iso/packages-hash "$BR_ARCH")
+          prefix="iso-dl-$buildroot_version-$ARCH-"
+          printf 'key=%s%s\n' "$prefix" "$packages_hash" >> "$GITHUB_OUTPUT"
+          printf 'restore_prefix=%s\n' "$prefix" >> "$GITHUB_OUTPUT"
+
+      - name: Restore download cache
+        id: restore_dl_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/buildroot/dl
+          key: ${{ steps.dl_cache.outputs.key }}
+          restore-keys: ${{ steps.dl_cache.outputs.restore_prefix }}
+
       - name: Prefetch ISO sources
         shell: bash -e -o pipefail {0}
         run: |
           make iso-source-${{ matrix.br_arch }} 2>&1 \
             | tee -a "$BUILD_LOG" \
             | awk '/>>>/ { print; fflush() }'
+
+      - name: Save download cache
+        if: success() && steps.restore_dl_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/buildroot/dl
+          key: ${{ steps.restore_dl_cache.outputs.cache-primary-key }}
 
       - name: Build auto-pause
         shell: bash -e -o pipefail {0}

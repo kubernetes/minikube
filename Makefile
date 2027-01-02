@@ -285,6 +285,9 @@ iso-build-%: out/auto-pause-%
 iso-source-%: ## Prefetch Buildroot sources for x86_64 or aarch64 after running iso-prepare-%
 	$(MAKE) -C $(BUILD_DIR)/buildroot $(BUILDROOT_OPTIONS) O=$(BUILD_DIR)/buildroot/output-$* source
 
+iso-show-info-%:
+	@$(MAKE) --no-print-directory -s -C $(BUILD_DIR)/buildroot $(BUILDROOT_OPTIONS) O=$(BUILD_DIR)/buildroot/output-$* show-info
+
 .PHONY: iso-prepare-%
 iso-prepare-%: iso-buildroot ## Prepare and configure Buildroot for x86_64 or aarch64
 	echo $(VERSION_JSON) > deploy/iso/minikube-iso/board/minikube/$*/rootfs-overlay/version.json
